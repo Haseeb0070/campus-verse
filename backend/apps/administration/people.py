@@ -54,7 +54,32 @@ def send_invite(user, invited_by) -> None:
 
 
 @transaction.atomic
-def invite(admin, *, email: str, first_name: str, last_name: str, kind: str):
+def _clean_roll(institution_id: int, college_roll: str, person=None) -> str:
+    """A college roll number: short, and nobody else's at the college."""
+    roll = (college_roll or "").strip()
+    if len(roll) > 16:
+        raise ValidationError("A college roll number is at most 16 characters.")
+    others = User.objects.filter(institution_id=institution_id, college_roll__iexact=roll,
+                                 is_active=True)
+    if person is not None:
+        others = others.exclude(pk=person.pk)
+    if roll and others.exists():
+        raise ValidationError(f"College roll {roll} already belongs to {others.first().email}.")
+    return roll
+
+
+def _clean_id(institution_id: int, external_id: str, person=None) -> str:
+    ext = (external_id or "").strip()
+    others = User.objects.filter(institution_id=institution_id, external_id=ext)
+    if person is not None:
+        others = others.exclude(pk=person.pk)
+    if ext and others.exists():
+        raise ValidationError("Someone else already has that university roll number.")
+    return ext
+
+
+def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
+           external_id: str = "", college_roll: str = ""):
     require_admin(admin)
     email = (email or "").strip().lower()
     try:
@@ -68,11 +93,13 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str):
     first_name, last_name = first_name.strip(), last_name.strip()
     if not first_name:
         raise ValidationError("Enter a first name.")
+    external_id = _clean_id(admin.institution_id, external_id)
+    college_roll = _clean_roll(admin.institution_id, college_roll)
 
     # The kind only describes the person; it never grants admin or teaching rights by itself.
     user = User.objects.create_user(
         email=email, first_name=first_name, last_name=last_name, kind=kind,
-        institution_id=admin.institution_id,
+        institution_id=admin.institution_id, external_id=external_id, college_roll=college_roll,
     )
     user.set_unusable_password()
     user.save(update_fields=["password"])
@@ -149,7 +176,7 @@ def revoke_role(admin, assignment: RoleAssignment) -> None:
 
 @transaction.atomic
 def update_person(admin, person, *, first_name: str, last_name: str, email: str, kind: str,
-                  external_id: str = "") -> None:
+                  external_id: str = "", college_roll: str | None = None) -> None:
     """Fix someone's details: names, email, student/teacher/staff and their ID in the college's
     own records (a roll number)."""
     require_admin(admin)
@@ -166,15 +193,16 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
     first_name, last_name, external_id = first_name.strip(), last_name.strip(), external_id.strip()
     if not first_name:
         raise ValidationError("Enter a first name.")
-    if external_id and User.objects.filter(
-        institution_id=person.institution_id, external_id=external_id
-    ).exclude(pk=person.pk).exists():
-        raise ValidationError("Someone else already has that ID.")
+    external_id = _clean_id(person.institution_id, external_id, person)
+    if college_roll is None:
+        college_roll = person.college_roll
+    college_roll = _clean_roll(person.institution_id, college_roll, person)
 
     before = {"first_name": person.first_name, "last_name": person.last_name,
-              "email": person.email, "kind": person.kind, "external_id": person.external_id}
+              "email": person.email, "kind": person.kind, "external_id": person.external_id,
+              "college_roll": person.college_roll}
     after = {"first_name": first_name, "last_name": last_name, "email": email, "kind": kind,
-             "external_id": external_id}
+             "external_id": external_id, "college_roll": college_roll}
     changed = {k: [before[k], v] for k, v in after.items() if before[k] != v}
     if not changed:
         return

@@ -20,6 +20,7 @@ export interface ManagedPerson {
   first_name: string;
   last_name: string;
   external_id: string;
+  college_roll: string;
   two_step: boolean;
   initials: string;
   kind: PersonKind;

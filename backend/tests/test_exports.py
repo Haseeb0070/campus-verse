@@ -51,7 +51,7 @@ def test_admins_download_people_and_reports(client, campus):
     assert client.get("/api/manage/people.csv").status_code == 403
     client.force_login(campus.admin)
     people = text(client.get("/api/manage/people.csv"))
-    assert people.splitlines()[0].startswith("College ID,First name")
+    assert people.splitlines()[0].startswith("University roll,College roll,First name")
     assert campus.hamza.email in people
     report = text(client.get("/api/manage/reports.csv?days=30"))
     assert report.splitlines()[1].startswith("Period,Last 30 days")

@@ -54,7 +54,7 @@ def _from_xlsx(raw: bytes) -> list[list[str]]:
 
 
 def finish_plan(rows: list[dict], not_in_file: list[str], extra: dict | None = None) -> dict:
-    statuses = ("new", "update", "unchanged", "error")
+    statuses = ("new", "update", "unchanged", "remove", "error")
     counts = {s: sum(1 for r in rows if r["status"] == s) for s in statuses}
     return {
         "rows": rows,

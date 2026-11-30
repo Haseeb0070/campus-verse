@@ -59,6 +59,7 @@ class PersonOut(Schema):
     first_name: str = ""
     last_name: str = ""
     external_id: str = ""
+    college_roll: str = ""
     two_step: bool = False
     initials: str
     kind: str
@@ -74,6 +75,8 @@ class InviteIn(Schema):
     first_name: str
     last_name: str = ""
     kind: str = "student"
+    external_id: str = ""
+    college_roll: str = ""
 
 
 class RoleIn(Schema):
@@ -176,6 +179,7 @@ def _person_out(u: User) -> dict:
         "first_name": u.first_name,
         "last_name": u.last_name,
         "external_id": u.external_id,
+        "college_roll": u.college_roll,
         "two_step": u.authenticator_set.exists(),
         "initials": initials(u),
         "kind": u.kind,
@@ -298,6 +302,8 @@ class PersonUpdateIn(Schema):
     email: str
     kind: str
     external_id: str = ""
+    # Left out (older apps): unchanged.
+    college_roll: str | None = None
 
 
 @router.patch("/people/{person_id}", response=PERSON)
@@ -581,12 +587,13 @@ def people_csv(request, kind: str = ""):
             r.role.replace("_", " ") + (f" ({r.department.name})" if r.department else "")
             for r in u.roles.all()
         )
-        rows.append([u.external_id, u.first_name, u.last_name, u.email, u.kind,
+        rows.append([u.external_id, u.college_roll, u.first_name, u.last_name, u.email, u.kind,
                      "Active" if u.is_active else "Deactivated",
                      "Invited" if not u.has_usable_password() else "Signed up", roles,
                      u.last_login.strftime("%Y-%m-%d") if u.last_login else "Never"])
-    return csv_response("people.csv", ["College ID", "First name", "Last name", "Email", "Type",
-                                       "Status", "Account", "Roles", "Last signed in"], rows)
+    return csv_response("people.csv", ["University roll", "College roll", "First name",
+                                       "Last name", "Email", "Type", "Status", "Account",
+                                       "Roles", "Last signed in"], rows)
 
 
 @router.get("/reports.csv", response={200: None, 403: ErrorOut})

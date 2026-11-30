@@ -21,8 +21,8 @@ KINDS = {"student", "teacher", "staff"}
 
 PEOPLE_REQUIRED = ["email", "first_name", "last_name", "kind"]
 PEOPLE_TEMPLATE = (
-    "email,first_name,last_name,kind,external_id\n"
-    "ayesha.k@uni.edu,Ayesha,Khan,student,2023-CS-118\n"
+    "email,first_name,last_name,kind,external_id,college_roll\n"
+    "ayesha.k@uni.edu,Ayesha,Khan,student,2023-CS-118,503\n"
 )
 ENROLLMENT_REQUIRED = ["section", "person"]
 ENROLLMENT_TEMPLATE = (
@@ -52,9 +52,10 @@ def build_people(institution_id: int, term, rows: list[dict]) -> dict:
         first, last = r.get("first_name", "").strip(), r.get("last_name", "").strip()
         kind = r.get("kind", "").strip().lower()
         ext = r.get("external_id", "").strip()
+        roll = (r.get("college_roll") or "").strip()
         row = _row(i, label=f"{first} {last}".strip() or email, detail=f"{email} · {kind}",
                    email=email, first_name=first, last_name=last, kind=kind, external_id=ext,
-                   user_id=None)
+                   college_roll=roll, user_id=None)
         plan.append(row)
         try:
             validate_email(email)
@@ -84,7 +85,8 @@ def build_people(institution_id: int, term, rows: list[dict]) -> dict:
             continue
         row["user_id"] = match.pk
         wanted = {"first_name": first, "last_name": last, "kind": kind,
-                  "external_id": ext or match.external_id}
+                  "external_id": ext or match.external_id,
+                  "college_roll": roll or match.college_roll}
         row["changes"] = {k: [getattr(match, k), v] for k, v in wanted.items()
                           if getattr(match, k) != v}
         row["status"] = "update" if row["changes"] else "unchanged"
@@ -93,7 +95,7 @@ def build_people(institution_id: int, term, rows: list[dict]) -> dict:
 
 def people_signature(plan: dict) -> list:
     return [(r["status"], r["email"], r["first_name"], r["last_name"], r["kind"],
-             r["external_id"], r["user_id"]) for r in plan["rows"]
+             r["external_id"], r.get("college_roll", ""), r["user_id"]) for r in plan["rows"]
             if r["status"] in ("new", "update")]
 
 
@@ -103,11 +105,9 @@ def apply_people(run, plan: dict, actor) -> dict:
     created = updated = 0
     for r in plan["rows"]:
         if r["status"] == "new":
-            user = invite(actor, email=r["email"],
-                          first_name=r["first_name"], last_name=r["last_name"], kind=r["kind"])
-            if r["external_id"]:
-                user.external_id = r["external_id"]
-                user.save(update_fields=["external_id"])
+            invite(actor, email=r["email"], first_name=r["first_name"],
+                   last_name=r["last_name"], kind=r["kind"], external_id=r["external_id"],
+                   college_roll=r.get("college_roll", ""))
             created += 1
         elif r["status"] == "update":
             user = User.objects.get(pk=r["user_id"])

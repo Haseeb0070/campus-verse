@@ -1,7 +1,12 @@
 """The Smart Sync pipeline (SRS 6.4, 11.4): a table comes in (an upload, or a scheduled fetch
 from a SyncSource), each row is validated and matched by a stable key (never by names alone),
-and the result is a preview. Nothing changes until it's applied, the plan is re-checked at
-apply time, and records missing from a file are reported, never deleted.
+and the result is a preview. Nothing changes until it's applied, and the plan is re-checked at
+apply time.
+
+A timetable file is the whole weekly timetable of every subject it names: a class whose day or
+time changed updates the class it replaces (keeping its attendance and history), and a named
+subject's classes that aren't in the file are removed. Subjects the file doesn't name are left
+as they are, and reported.
 
 Kinds: timetable (this module), people and enrollment (import_kinds.py).
 """
@@ -41,7 +46,7 @@ DAY_LABEL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 @dataclass
 class PlanRow:
     line: int
-    status: str  # new | update | unchanged | error
+    status: str  # new | update | unchanged | remove | error
     section: str = ""
     day: str = ""
     start: str = ""
@@ -94,7 +99,8 @@ def build_plan(institution_id: int, term: AcademicTerm, rows: list[dict]) -> dic
     rooms = {r.code.lower(): r for r in Room.objects.filter(institution_id=institution_id)}
     existing = {
         (m.section_id, m.weekday, m.starts_at): m
-        for m in ClassMeeting.objects.filter(section__in=sections.values()).select_related("room")
+        for m in ClassMeeting.objects.filter(section__in=sections.values())
+        .select_related("room", "section__offering__course")
     }
     kinds = set(ClassMeeting.Kind.values)
     modes = {"in_person": "in_person", "in person": "in_person", "online": "online", "": ""}
@@ -163,6 +169,8 @@ def build_plan(institution_id: int, term: AcademicTerm, rows: list[dict]) -> dic
         row.changes = {k: v for k, v in diffs.items() if v[0] != v[1]}
         row.status = "update" if row.changes else "unchanged"
 
+    _pair_and_remove(plan, existing)
+
     # Room clashes in the resulting timetable (warnings: the timetable team decides).
     by_slot: dict[tuple, list[PlanRow]] = {}
     for row in plan:
@@ -177,12 +185,12 @@ def build_plan(institution_id: int, term: AcademicTerm, rows: list[dict]) -> dic
                     a.clash = a.clash or f"Same room as {b.section} at {b.start}."
                     b.clash = b.clash or f"Same room as {a.section} at {a.start}."
 
-    in_file = {(r.section_id, DAYS[r.day.lower()], r.start) for r in plan if r.day and r.start}
+    named = {r.section_id for r in plan if r.section_id}
     not_in_file = [
         f"{m.section.offering.course.code} · {m.section.code} {DAY_LABEL[m.weekday]} "
         f"{m.starts_at:%H:%M}"
         for key, m in existing.items()
-        if (key[0], key[1], f"{key[2]:%H:%M}") not in in_file
+        if key[0] not in named
     ]
     def where(r: PlanRow) -> str:
         if r.room:
@@ -198,18 +206,89 @@ def build_plan(institution_id: int, term: AcademicTerm, rows: list[dict]) -> dic
     )
 
 
+def _label(m: ClassMeeting) -> str:
+    return f"{m.section.offering.course.code} · {m.section.code}"
+
+
+def _pair_and_remove(plan: list[PlanRow], existing: dict) -> None:
+    """For each subject in the file: a new row and a class of the subject the file no longer
+    lists are the same class at a new day or time (paired on the same day first, then by the
+    nearest time), so it's updated in place. What's left of the subject's old classes is removed,
+    unless one of the subject's rows has an error (it could be that class: kept, to be safe)."""
+    matched = {r.meeting_id for r in plan if r.meeting_id}
+    errored = {r.section_id for r in plan if r.status == "error" and r.section_id}
+    named = {r.section_id for r in plan if r.section_id}
+    for section_id in named:
+        left = sorted((m for m in existing.values()
+                       if m.section_id == section_id and m.pk not in matched),
+                      key=lambda m: (m.weekday, m.starts_at))
+        fresh = sorted((r for r in plan if r.section_id == section_id and r.status == "new"),
+                       key=lambda r: (DAYS[r.day.lower()], r.start))
+        pairs: list[tuple[PlanRow, ClassMeeting]] = []
+        for row in list(fresh):  # same day first, the nearest time
+            same_day = [m for m in left if m.weekday == DAYS[row.day.lower()]]
+            if same_day:
+                start = time.fromisoformat(row.start)
+                want = start.hour * 60 + start.minute
+                m = min(same_day, key=lambda m: abs(m.starts_at.hour * 60 + m.starts_at.minute
+                                                    - want))
+                pairs.append((row, m))
+                left.remove(m)
+                fresh.remove(row)
+        for row in fresh:  # then another day: the nearest time, then the nearest day
+            if not left:
+                break
+            start = time.fromisoformat(row.start)
+            want, day = start.hour * 60 + start.minute, DAYS[row.day.lower()]
+            m = min(left, key=lambda m: (abs(m.starts_at.hour * 60 + m.starts_at.minute - want),
+                                         abs(m.weekday - day)))
+            pairs.append((row, m))
+            left.remove(m)
+        for row, m in pairs:
+            row.meeting_id = m.pk
+            diffs = {
+                "day": [DAY_LABEL[m.weekday], row.day],
+                "start": [f"{m.starts_at:%H:%M}", row.start],
+                "end": [f"{m.ends_at:%H:%M}", row.end],
+                "room": [m.room.code if m.room else "Online",
+                         row.room if row.mode == "in_person" else "Online"],
+                "kind": [m.kind, row.kind],
+                "mode": [m.mode, row.mode],
+            }
+            row.changes = {k: v for k, v in diffs.items() if v[0] != v[1]}
+            row.status = "update"
+        paired = {m.pk for _, m in pairs}
+        if section_id in errored:
+            continue
+        for m in left:
+            if m.pk in paired:
+                continue
+            plan.append(PlanRow(
+                line=0, status="remove", section=_label(m), day=DAY_LABEL[m.weekday],
+                start=f"{m.starts_at:%H:%M}", end=f"{m.ends_at:%H:%M}",
+                room=m.room.code if m.room else "", kind=m.kind, mode=m.mode,
+                meeting_id=m.pk, section_id=section_id,
+                message="Not in the file any more: this class is removed from the timetable.",
+            ))
+
+
 def _timetable_signature(plan: dict) -> list:
     return [
         (r["status"], r["section_id"], r["day"], r["start"], r["end"], r["room_id"], r["kind"],
          r["mode"], r["meeting_id"], r.get("new_room", ""))
-        for r in plan["rows"] if r["status"] in ("new", "update")
+        for r in plan["rows"] if r["status"] in ("new", "update", "remove")
     ]
 
 
 def _apply_timetable(run: ImportRun, plan: dict, actor) -> dict:
-    created = updated = 0
+    created = updated = removed = 0
     rooms_added: dict[str, int] = {}
     for r in plan["rows"]:
+        if r["status"] == "remove":
+            # Its attendance stays (as a class no longer on the timetable); its one-off changes go.
+            ClassMeeting.objects.filter(pk=r["meeting_id"]).delete()
+            removed += 1
+            continue
         if r["status"] not in ("new", "update"):
             continue
         if r.get("new_room") and not r["room_id"]:
@@ -221,13 +300,12 @@ def _apply_timetable(run: ImportRun, plan: dict, actor) -> dict:
                     room = Room.objects.create(institution_id=run.institution_id, code=code)
                 rooms_added[code.lower()] = room.pk
             r["room_id"] = rooms_added[code.lower()]
-        values = {"ends_at": time.fromisoformat(r["end"]), "room_id": r["room_id"],
+        values = {"weekday": DAYS[r["day"].lower()], "starts_at": time.fromisoformat(r["start"]),
+                  "ends_at": time.fromisoformat(r["end"]), "room_id": r["room_id"],
                   "kind": r["kind"], "mode": r["mode"], "last_import": run}
         if r["status"] == "new":
             ClassMeeting.objects.create(
-                institution_id=run.institution_id, section_id=r["section_id"],
-                weekday=DAYS[r["day"].lower()], starts_at=time.fromisoformat(r["start"]),
-                **values,
+                institution_id=run.institution_id, section_id=r["section_id"], **values,
             )
             created += 1
         else:
@@ -239,8 +317,9 @@ def _apply_timetable(run: ImportRun, plan: dict, actor) -> dict:
     # Classes the file confirmed as they are count as synchronized too (FR-SCH-06).
     confirmed = [r["meeting_id"] for r in plan["rows"] if r["status"] == "unchanged"]
     ClassMeeting.objects.filter(pk__in=confirmed).update(last_import=run)
-    return {"created": created, "updated": updated, "confirmed": len(confirmed),
-            "skipped": plan["summary"]["error"], "rooms_added": len(rooms_added)}
+    return {"created": created, "updated": updated, "removed": removed,
+            "confirmed": len(confirmed), "skipped": plan["summary"]["error"],
+            "rooms_added": len(rooms_added)}
 
 
 # The pipeline -------------------------------------------------------------------------------

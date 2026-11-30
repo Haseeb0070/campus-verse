@@ -23,14 +23,15 @@ const statusChip: Record<ImportRow["status"], { label: string; cls: string }> = 
   new: { label: "New", cls: "bg-success/15 text-ink" },
   update: { label: "Update", cls: "bg-accent/12 text-accent-ink" },
   unchanged: { label: "Unchanged", cls: "bg-fill-strong text-ink-2" },
+  remove: { label: "Remove", cls: "bg-danger/12 text-danger-ink" },
   error: { label: "Error", cls: "bg-danger/12 text-danger-ink" },
 };
 
 const KINDS: Record<ImportKind, { label: string; about: string; missing: string; item: string }> = {
   timetable: {
     label: "Timetable",
-    about: "Weekly classes for the current term, matched by course, section code, day and start time.",
-    missing: "existing classes aren't in this file (kept as is)",
+    about: "Weekly classes for the current term. The file is the whole timetable of every subject in it: a class at a new day, time or room is updated, and a subject's classes left out of the file are removed. Subjects not in the file stay as they are.",
+    missing: "classes of subjects not in this file (kept as they are)",
     item: "Subject",
   },
   people: {
@@ -188,20 +189,21 @@ function RunView({ run, tz, busy, onAct }: {
   const [filter, setFilter] = useState<Filter>("changes");
   const [confirm, setConfirm] = useState(false);
   const s = run.summary;
-  const changes = (s.new ?? 0) + (s.update ?? 0);
+  const changes = (s.new ?? 0) + (s.update ?? 0) + (s.remove ?? 0);
   // Applying a file with no changes still records that the data was confirmed up to date.
   const action = changes
     ? `Apply ${changes} ${changes === 1 ? "change" : "changes"}`
     : `Confirm ${s.unchanged ?? 0} unchanged ${s.unchanged === 1 ? "row" : "rows"}`;
   const nothing = changes + (s.unchanged ?? 0) === 0;
   const rows = (run.rows ?? []).filter((r) =>
-    filter === "all" ? true : filter === "problems" ? r.status === "error" || r.clash : r.status === "new" || r.status === "update",
+    filter === "all" ? true : filter === "problems" ? r.status === "error" || r.clash : r.status === "new" || r.status === "update" || r.status === "remove",
   );
   const tiles: [string, number | undefined, string][] = [
     ["Rows read", s.rows, "text-ink"],
     ["New", s.new, "text-success-ink"],
     ["Updates", s.update, "text-accent-ink"],
     ["Unchanged", s.unchanged, "text-ink-2"],
+    ...(run.kind === "timetable" ? [["Removed", s.remove, "text-danger-ink"] as [string, number | undefined, string]] : []),
     ["Errors", s.error, "text-danger-ink"],
     ...(run.kind === "timetable" ? [["Room clashes", s.clash, "text-warning-ink"] as [string, number | undefined, string]] : []),
   ];
@@ -223,7 +225,7 @@ function RunView({ run, tz, busy, onAct }: {
         </p>
       )}
 
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {tiles.map(([text, value, cls]) => (
           <div key={text} className="glass rounded-[20px] p-4">
             <p className="text-caption font-semibold text-ink-2">{text}</p>
@@ -257,8 +259,8 @@ function RunView({ run, tz, busy, onAct }: {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.line} className={`border-t border-divider ${r.status === "error" ? "bg-danger/5" : ""}`}>
-                    <td className="px-2 py-2.5 text-ink-3 tabular-nums">{r.line}</td>
+                  <tr key={r.line > 0 ? r.line : `remove-${r.meeting_id}`} className={`border-t border-divider ${r.status === "error" ? "bg-danger/5" : ""}`}>
+                    <td className="px-2 py-2.5 text-ink-3 tabular-nums">{r.line > 0 ? r.line : "–"}</td>
                     <td className="px-2 py-2.5">
                       <span className={`rounded-full px-2 py-0.5 font-semibold ${statusChip[r.status].cls}`}>{statusChip[r.status].label}</span>
                     </td>
@@ -302,7 +304,9 @@ function RunView({ run, tz, busy, onAct }: {
               {action}
               {s.error ? ` and skip ${s.error} ${s.error === 1 ? "row" : "rows"} with errors` : ""}.
             </span>{" "}
-            {changes ? "Nothing is deleted." : "This marks the data as just synchronized."}
+            {s.remove
+              ? `${s.remove} ${s.remove === 1 ? "class is" : "classes are"} removed from the timetable; attendance already taken for them is kept.`
+              : changes ? "Nothing is deleted." : "This marks the data as just synchronized."}
           </p>
           <div className="flex flex-wrap gap-3">
             <button onClick={() => onAct("discard")} disabled={busy !== null}

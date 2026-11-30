@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "./api";
+import type { CourseColor } from "./types";
 
 export interface Overview {
   students: number;
@@ -23,6 +24,7 @@ export interface ManagedPerson {
   first_name: string;
   last_name: string;
   external_id: string;
+  college_roll: string;
   two_step: boolean;
   initials: string;
   kind: "student" | "teacher" | "staff";
@@ -35,13 +37,15 @@ export interface ManagedPerson {
 
 export interface ImportRow {
   line: number;
-  status: "new" | "update" | "unchanged" | "error";
+  status: "new" | "update" | "unchanged" | "remove" | "error";
   /** What the row is about (a section, a person) and a short description. */
   label: string;
   detail: string;
   changes: Record<string, [string, string]>;
   message: string;
   clash: string;
+  /** Timetable rows: the class it updates or removes. */
+  meeting_id?: number | null;
 }
 
 export type ImportKind = "timetable" | "people" | "enrollment";
@@ -62,6 +66,7 @@ export interface ImportRun {
     new?: number;
     update?: number;
     unchanged?: number;
+    remove?: number;
     error?: number;
     clash?: number;
     not_in_file?: number;
@@ -148,5 +153,47 @@ export function useSyncSources() {
   return useQuery({
     queryKey: ["manage", "sync-sources"],
     queryFn: () => apiFetch<SyncSource[]>("/api/manage/sync-sources"),
+  });
+}
+
+// Timetable: the regular week, edited by hand ---------------------------------------------------
+
+export interface WeeklyClass {
+  id: number;
+  section_id: number;
+  course_code: string;
+  course_title: string;
+  section_code: string;
+  color: CourseColor;
+  cohort: string | null;
+  weekday: number;
+  /** "HH:MM:SS", local to the college. */
+  starts_at: string;
+  ends_at: string;
+  room: string | null;
+  kind: "lecture" | "lab" | "tutorial";
+  mode: "in_person" | "online";
+  imported: boolean;
+}
+
+export interface WeeklySubject {
+  section_id: number;
+  course_code: string;
+  course_title: string;
+  section_code: string;
+  cohort: string | null;
+}
+
+export interface WeeklyTimetable {
+  term: string;
+  classes: WeeklyClass[];
+  subjects: WeeklySubject[];
+  rooms: string[];
+}
+
+export function useWeeklyTimetable() {
+  return useQuery({
+    queryKey: ["manage", "timetable"],
+    queryFn: () => apiFetch<WeeklyTimetable>("/api/manage/timetable"),
   });
 }

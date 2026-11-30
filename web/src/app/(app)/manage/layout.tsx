@@ -10,6 +10,7 @@ const tabs: { href: string; label: string; coordinators?: boolean; coordinatorsO
   { href: "/manage/academic", label: "Sections & subjects", coordinators: true },
   { href: "/manage/department/people", label: "Department people", coordinators: true, coordinatorsOnly: true },
   { href: "/manage/department/reports", label: "Department report", coordinators: true, coordinatorsOnly: true },
+  { href: "/manage/timetable", label: "Timetable" },
   { href: "/manage/import", label: "Imports & sync" },
   { href: "/manage/reports", label: "Reports" },
   { href: "/manage/requests", label: "Requests" },

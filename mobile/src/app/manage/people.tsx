@@ -152,12 +152,16 @@ function InviteSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [kind, setKind] = useState<PersonKind>("student");
+  const [uniRoll, setUniRoll] = useState("");
+  const [collegeRoll, setCollegeRoll] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   function close() {
     setEmail("");
     setFirst("");
     setLast("");
+    setUniRoll("");
+    setCollegeRoll("");
     setKind("student");
     setError(null);
     onClose();
@@ -169,7 +173,15 @@ function InviteSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
     action.mutate(
       {
         path: "/api/manage/people",
-        init: { method: "POST", body: JSON.stringify({ email: email.trim(), first_name: first.trim(), last_name: last.trim(), kind }) },
+        init: { method: "POST", body: JSON.stringify({
+            email: email.trim(),
+            first_name: first.trim(),
+            last_name: last.trim(),
+            kind,
+            external_id: uniRoll.trim(),
+            college_roll: collegeRoll.trim(),
+          }),
+        },
       },
       { onSuccess: close, onError: (err) => setError(errorDetail(err, "Couldn't send the invite.")) },
     );
@@ -204,6 +216,12 @@ function InviteSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
           />
           <Field label="First name" value={first} onChangeText={setFirst} autoCapitalize="words" />
           <Field label="Last name" value={last} onChangeText={setLast} autoCapitalize="words" />
+          {kind === "student" ? (
+            <>
+              <Field label="College roll number" value={collegeRoll} onChangeText={setCollegeRoll} keyboardType="number-pad" placeholder="503" />
+              <Field label="University roll number" value={uniRoll} onChangeText={setUniRoll} keyboardType="number-pad" placeholder="126201" />
+            </>
+          ) : null}
           <FormError text={error} />
           <Button label="Send invite" busy={action.isPending} onPress={submit} />
         </ScrollView>
@@ -442,6 +460,7 @@ function EditPerson({ person: x, onDone }: { person: ManagedPerson; onDone: (mes
   const [email, setEmail] = useState(x.email);
   const [kind, setKind] = useState<PersonKind>(x.kind);
   const [externalId, setExternalId] = useState(x.external_id);
+  const [collegeRoll, setCollegeRoll] = useState(x.college_roll ?? "");
   const [error, setError] = useState<string | null>(null);
 
   function save() {
@@ -450,7 +469,7 @@ function EditPerson({ person: x, onDone }: { person: ManagedPerson; onDone: (mes
     action.mutate(
       {
         path: `/api/manage/people/${x.id}`,
-        init: { method: "PATCH", body: JSON.stringify({ first_name: first, last_name: last, email, kind, external_id: externalId }) },
+        init: { method: "PATCH", body: JSON.stringify({ first_name: first, last_name: last, email, kind, external_id: externalId, college_roll: collegeRoll }) },
       },
       { onSuccess: () => onDone("Saved."), onError: (err) => setError(errorDetail(err, "Couldn't save. Try again.")) },
     );
@@ -468,7 +487,8 @@ function EditPerson({ person: x, onDone }: { person: ManagedPerson; onDone: (mes
         autoCapitalize="none"
         autoCorrect={false}
       />
-      <Field label="College ID (roll number)" value={externalId} onChangeText={setExternalId} autoCapitalize="characters" autoCorrect={false} />
+      <Field label="College roll number" value={collegeRoll} onChangeText={setCollegeRoll} keyboardType="number-pad" placeholder="503" />
+      <Field label="University roll number" value={externalId} onChangeText={setExternalId} autoCapitalize="characters" autoCorrect={false} />
       <ChoiceField
         label="Type"
         value={kind}

@@ -13,13 +13,15 @@ export type ImportKind = "timetable" | "people" | "enrollment";
 
 export interface ImportRow {
   line: number;
-  status: "new" | "update" | "unchanged" | "error";
+  status: "new" | "update" | "unchanged" | "remove" | "error";
   /** What the row is about (a section, a person) and a short description. */
   label: string;
   detail: string;
   changes: Record<string, [string, string]>;
   message: string;
   clash: string;
+  /** Timetable rows: the class it updates or removes. */
+  meeting_id?: number | null;
 }
 
 export interface ImportRun {
@@ -38,6 +40,7 @@ export interface ImportRun {
     new?: number;
     update?: number;
     unchanged?: number;
+    remove?: number;
     error?: number;
     clash?: number;
     not_in_file?: number;
@@ -67,8 +70,9 @@ export interface SyncSource {
 export const IMPORT_KINDS: Record<ImportKind, { label: string; about: string; missing: string }> = {
   timetable: {
     label: "Timetable",
-    about: "Weekly classes for the current term, matched by course, section code, day and start time.",
-    missing: "existing classes aren't in this file (kept as is)",
+    about:
+      "Weekly classes for the current term. The file is the whole timetable of every subject in it: a class at a new day, time or room is updated, and a subject's classes left out of the file are removed.",
+    missing: "classes of subjects not in this file (kept as they are)",
   },
   people: {
     label: "People",

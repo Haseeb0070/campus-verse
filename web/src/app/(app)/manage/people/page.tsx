@@ -87,6 +87,8 @@ function InviteForm({ onDone }: { onDone: () => void }) {
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [kind, setKind] = useState("student");
+  const [uniRoll, setUniRoll] = useState("");
+  const [collegeRoll, setCollegeRoll] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -98,7 +100,7 @@ function InviteForm({ onDone }: { onDone: () => void }) {
     try {
       await apiFetch("/api/manage/people", {
         method: "POST",
-        body: JSON.stringify({ email, first_name: first, last_name: last, kind }),
+        body: JSON.stringify({ email, first_name: first, last_name: last, kind, external_id: uniRoll, college_roll: collegeRoll }),
       });
       await queryClient.invalidateQueries({ queryKey: ["manage"] });
       onDone();
@@ -139,6 +141,20 @@ function InviteForm({ onDone }: { onDone: () => void }) {
           Last name
           <input value={last} onChange={(e) => setLast(e.target.value)} className={field} />
         </label>
+        {kind === "student" && (
+          <>
+            <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
+              College roll number
+              <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={field}
+                inputMode="numeric" placeholder="503" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
+              University roll number
+              <input value={uniRoll} onChange={(e) => setUniRoll(e.target.value)} className={field}
+                inputMode="numeric" placeholder="126201" />
+            </label>
+          </>
+        )}
       </div>
       {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
       <div className="flex justify-end gap-3">
@@ -210,7 +226,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
             ))}
           </span>
           <span className="block text-footnote text-ink-2">
-            {p.email} · {p.sections} {p.sections === 1 ? "subject" : "subjects"} ·{" "}
+            {p.college_roll ? `Roll ${p.college_roll} · ` : ""}{p.email} · {p.sections} {p.sections === 1 ? "subject" : "subjects"} ·{" "}
             {p.last_login ? `last signed in ${relativeTime(p.last_login)}` : "never signed in"}
           </span>
         </span>
@@ -357,7 +373,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
   );
 }
 
-/** Fix someone's details: names, email, student/teacher/staff and their college ID. */
+/** Fix someone's details: names, email, student/teacher/staff and their roll numbers. */
 function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (message?: string) => void }) {
   const queryClient = useQueryClient();
   const [first, setFirst] = useState(p.first_name);
@@ -365,6 +381,7 @@ function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (mes
   const [email, setEmail] = useState(p.email);
   const [kind, setKind] = useState<string>(p.kind);
   const [externalId, setExternalId] = useState(p.external_id);
+  const [collegeRoll, setCollegeRoll] = useState(p.college_roll ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -375,7 +392,7 @@ function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (mes
     try {
       await apiFetch(`/api/manage/people/${p.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ first_name: first, last_name: last, email, kind, external_id: externalId }),
+        body: JSON.stringify({ first_name: first, last_name: last, email, kind, external_id: externalId, college_roll: collegeRoll }),
       });
       await queryClient.invalidateQueries({ queryKey: ["manage"] });
       onDone("Saved.");
@@ -402,7 +419,12 @@ function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (mes
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={input} required />
       </label>
       <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
-        College ID (roll number)
+        College roll number
+        <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={input}
+          inputMode="numeric" placeholder="503" />
+      </label>
+      <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
+        University roll number
         <input value={externalId} onChange={(e) => setExternalId(e.target.value)} className={input} />
       </label>
       <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">

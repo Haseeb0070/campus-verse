@@ -241,3 +241,29 @@ def test_conflict_check_ignores_the_class_being_moved(campus, meetings):
     # Moving 3B later the same day overlaps its own old slot; that must not count as a clash.
     change_class(campus.teacher, meeting=meetings["3b_thu"], day=THURSDAY, status=S.MOVED,
                  new_date=THURSDAY, new_starts_at=time(11, 0), new_ends_at=time(12, 20))
+
+
+def test_a_moved_class_frees_its_old_slot_and_room(campus, meetings, rooms):
+    # 3C moves out of Thursday 10:30 in B-210; 3B can now move into that room at that time.
+    change_class(campus.admin, meeting=meetings["3c_thu"], day=THURSDAY, status=S.MOVED,
+                 new_date=MONDAY, new_starts_at=time(14, 0), new_ends_at=time(15, 20))
+    change_class(campus.teacher, meeting=meetings["3b_thu"], day=THURSDAY,
+                 status=S.ROOM_CHANGED, new_room=rooms["B-210"])
+
+
+def test_the_slot_a_class_moves_into_is_taken(campus, meetings, rooms):
+    change_class(campus.admin, meeting=meetings["3c_thu"], day=THURSDAY, status=S.MOVED,
+                 new_date=MONDAY, new_starts_at=time(14, 0), new_ends_at=time(15, 20),
+                 new_room=rooms["B-301"])
+    monday_3b = ClassMeeting.objects.create(
+        institution=campus.inst, section=campus.s3b, weekday=0,
+        starts_at=time(9, 0), ends_at=time(10, 0), room=rooms["B-204"])
+    with pytest.raises(ScheduleConflict, match="B-301 is already booked"):
+        change_class(campus.teacher, meeting=monday_3b, day=MONDAY, status=S.MOVED,
+                     new_date=MONDAY, new_starts_at=time(14, 30), new_ends_at=time(15, 30),
+                     new_room=rooms["B-301"])
+    # Undoing the move frees the new slot again.
+    undo_change(campus.admin, ScheduleChange.objects.get(meeting=meetings["3c_thu"]))
+    change_class(campus.teacher, meeting=monday_3b, day=MONDAY, status=S.MOVED,
+                 new_date=MONDAY, new_starts_at=time(14, 30), new_ends_at=time(15, 30),
+                 new_room=rooms["B-301"])

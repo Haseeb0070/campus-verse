@@ -23,6 +23,7 @@ const STATUS: Record<ImportRow["status"], { label: string; tone: "success" | "ac
   new: { label: "New", tone: "success" },
   update: { label: "Update", tone: "accent" },
   unchanged: { label: "Unchanged", tone: "neutral" },
+  remove: { label: "Remove", tone: "danger" },
   error: { label: "Error", tone: "danger" },
 };
 
@@ -43,20 +44,21 @@ export function ImportRunView({
   const [confirm, setConfirm] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
   const s = run.summary;
-  const changes = (s.new ?? 0) + (s.update ?? 0);
+  const changes = (s.new ?? 0) + (s.update ?? 0) + (s.remove ?? 0);
   // Applying a file with no changes still records that the data was confirmed up to date.
   const action = changes
     ? `Apply ${changes} ${changes === 1 ? "change" : "changes"}`
     : `Confirm ${s.unchanged ?? 0} unchanged ${s.unchanged === 1 ? "row" : "rows"}`;
   const nothing = changes + (s.unchanged ?? 0) === 0;
   const rows = (run.rows ?? []).filter((r) =>
-    filter === "all" ? true : filter === "problems" ? r.status === "error" || !!r.clash : r.status === "new" || r.status === "update",
+    filter === "all" ? true : filter === "problems" ? r.status === "error" || !!r.clash : r.status === "new" || r.status === "update" || r.status === "remove",
   );
   const tiles: [string, number | undefined, string][] = [
     ["Rows read", s.rows, p.ink],
     ["New", s.new, p.success],
     ["Updates", s.update, p.accentInk],
     ["Unchanged", s.unchanged, p.ink2],
+    ...(run.kind === "timetable" ? [["Removed", s.remove, p.danger] as [string, number | undefined, string]] : []),
     ["Errors", s.error, p.danger],
     ...(run.kind === "timetable" ? [["Room clashes", s.clash, p.warnInk] as [string, number | undefined, string]] : []),
   ];
@@ -129,7 +131,7 @@ export function ImportRunView({
           </T>
         ) : (
           rows.map((r, i) => (
-            <View key={r.line} style={{ gap: 10 }}>
+            <View key={r.line > 0 ? r.line : `remove-${r.meeting_id}`} style={{ gap: 10 }}>
               {i > 0 ? <Divider /> : null}
               <RowItem r={r} />
             </View>
@@ -165,7 +167,9 @@ export function ImportRunView({
               {action}
               {s.error ? ` and skip ${s.error} ${s.error === 1 ? "row" : "rows"} with errors` : ""}.
             </T>{" "}
-            {changes ? "Nothing is deleted." : "This marks the data as just synchronized."}
+            {s.remove
+              ? `${s.remove} ${s.remove === 1 ? "class is" : "classes are"} removed from the timetable; attendance already taken for them is kept.`
+              : changes ? "Nothing is deleted." : "This marks the data as just synchronized."}
           </T>
           {confirm ? (
             <Button label="Yes, apply now" busy={busy === "apply"} disabled={busy !== null || nothing} onPress={() => onAct("apply")} />
@@ -187,7 +191,7 @@ function RowItem({ r }: { r: ImportRow }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Pill label={STATUS[r.status].label} tone={STATUS[r.status].tone} />
         <T variant="caption" tone="ink3" style={{ fontVariant: ["tabular-nums"] }}>
-          Line {r.line}
+          {r.line > 0 ? `Line ${r.line}` : "Not in the file"}
         </T>
       </View>
       <T variant="calloutStrong">{r.label}</T>

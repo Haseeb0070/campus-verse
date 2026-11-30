@@ -146,7 +146,7 @@ def test_preview_classifies_every_row_and_changes_nothing(campus, rooms):
                                 starts_at=time(9, 0), ends_at=time(10, 20), room=rooms["B-204"])
     run = imports.preview(campus.admin, csv_file(
         "CS-301,3B,Thu,10:30,11:50,B-210,lecture,in_person",   # update: room
-        "CS-301,3C,Tue,14:30,15:50,B-204,lab,",                # new
+        "CS-301,3C,Tue,14:30,15:50,B-204,lab,",                # update: 3C's Monday class moved
         "CS-301,3C,Tue,15:00,16:00,B-204,,",                   # new, clashes with the row above
         "CS-301,9Z,Mon,09:00,10:00,B-204,,",                   # error: no such section
         "CS-301,3B,Wed,25:00,26:00,B-204,,",                   # error: bad time
@@ -156,16 +156,18 @@ def test_preview_classifies_every_row_and_changes_nothing(campus, rooms):
     ))
     rows = run.plan["rows"]
     assert [r["status"] for r in rows] == [
-        "update", "new", "new", "error", "error", "new", "error", "new"
+        "update", "update", "new", "error", "error", "new", "error", "new"
     ]
+    assert rows[1]["changes"] == {"day": ["Mon", "Tue"], "start": ["09:00", "14:30"],
+                                  "end": ["10:20", "15:50"], "kind": ["lecture", "lab"]}
     assert rows[5]["new_room"] == "Z-999" and "(new room)" in rows[5]["detail"]
     assert rows[0]["changes"] == {"room": ["B-204", "B-210"]}
     assert "no subject CS-301 · 9Z" in rows[3]["message"]
     assert "Same class as line 2" in rows[6]["message"]
     assert rows[1]["clash"] and rows[2]["clash"]
     assert rows[7]["mode"] == "online"
-    # Monday 3C wasn't in the file: reported, not deleted.
-    assert run.plan["summary"]["not_in_file"] == 1
+    # 3B has an error row, so its classes missing from the file are kept, not removed.
+    assert run.plan["summary"]["remove"] == 0
     assert ClassMeeting.objects.count() == 2
 
 
@@ -176,7 +178,8 @@ def test_apply_writes_only_valid_rows_and_is_audited(campus, rooms):
     imports.apply(campus.admin, run)
     run.refresh_from_db()
     assert (run.status, run.result) == (
-        "applied", {"created": 1, "updated": 0, "confirmed": 0, "skipped": 1, "rooms_added": 0})
+        "applied", {"created": 1, "updated": 0, "removed": 0, "confirmed": 0, "skipped": 1,
+                    "rooms_added": 0})
     assert ClassMeeting.objects.count() == 1
     with pytest.raises(Exception, match="already applied"):
         imports.apply(campus.admin, run)
@@ -185,6 +188,39 @@ def test_apply_writes_only_valid_rows_and_is_audited(campus, rooms):
     again = imports.preview(campus.admin, csv_file("CS-301,3B,Thu,10:30,11:50,B-204,,"))
     assert again.plan["summary"]["unchanged"] == 1
     assert {"import.previewed", "import.applied"} <= set(actions())
+
+
+def test_a_new_timetable_replaces_a_subjects_old_classes(campus, rooms):
+    def meet(section, weekday, start, end):
+        return ClassMeeting.objects.create(
+            institution=campus.inst, section=section, weekday=weekday, starts_at=start,
+            ends_at=end, room=rooms["B-204"])
+
+    mon = meet(campus.s3b, 0, time(9, 0), time(10, 0))
+    meet(campus.s3b, 2, time(9, 0), time(10, 0))           # Wednesday: dropped by the new file
+    thu = meet(campus.s3b, 3, time(11, 0), time(12, 0))
+    other = meet(campus.s3c, 0, time(9, 0), time(10, 0))  # 3C isn't in the file: left alone
+    run = imports.preview(campus.admin, csv_file(
+        "CS-301,3B,Mon,10:00,11:00,B-210,,",  # Monday moved to 10:00 in B-210
+        "CS-301,3B,Fri,11:00,12:00,B-204,,",  # Thursday's class is now on Friday
+    ))
+    rows = run.plan["rows"]
+    assert [(r["status"], r["meeting_id"]) for r in rows] == [
+        ("update", mon.pk), ("update", thu.pk), ("remove", rows[2]["meeting_id"])]
+    assert rows[2]["day"] == "Wed"
+    assert run.plan["summary"]["not_in_file"] == 1  # 3C's Monday class, kept
+    imports.apply(campus.admin, run)
+    run.refresh_from_db()
+    assert run.result["updated"] == 2 and run.result["removed"] == 1
+    week = {(m.section.code, m.weekday, m.starts_at, m.room.code)
+            for m in ClassMeeting.objects.all()}
+    assert week == {("3B", 0, time(10, 0), "B-210"), ("3B", 4, time(11, 0), "B-204"),
+                    ("3C", 0, time(9, 0), "B-204")}
+    assert ClassMeeting.objects.filter(pk=other.pk).exists()
+    # The same file again: nothing to do.
+    again = imports.preview(campus.admin, csv_file(
+        "CS-301,3B,Mon,10:00,11:00,B-210,,", "CS-301,3B,Fri,11:00,12:00,B-204,,"))
+    assert again.plan["summary"]["unchanged"] == 2 and again.plan["summary"]["remove"] == 0
 
 
 def test_apply_refuses_a_stale_preview(campus, rooms):
@@ -232,3 +268,25 @@ def test_rooms_named_in_the_timetable_are_added_on_apply(campus, rooms):
     assert run.result["rooms_added"] == 1  # one room, however the file spells it
     room = Room.objects.get(code__iexact="R-127")
     assert set(ClassMeeting.objects.values_list("room_id", flat=True)) == {room.pk}
+
+
+def test_admins_set_college_roll_numbers(client, campus):
+    client.force_login(campus.admin)
+    url = f"/api/manage/people/{campus.ayesha.pk}"
+    body = {"first_name": "Ayesha", "last_name": "",
+            "email": campus.ayesha.email, "kind": "student"}
+    r = client.patch(url, body | {"college_roll": " 503 "}, content_type="application/json")
+    assert r.status_code == 200 and r.json()["college_roll"] == "503"
+    # An older app that doesn't send the field leaves it as it is.
+    assert client.patch(url, body, content_type="application/json").json()["college_roll"] == "503"
+    # Two students can't share a college roll number.
+    other = f"/api/manage/people/{campus.hamza.pk}"
+    r = client.patch(other, {"first_name": "Hamza", "email": campus.hamza.email,
+                             "kind": "student", "college_roll": "503"},
+                     content_type="application/json")
+    assert r.status_code == 422 and "503" in r.json()["detail"]
+    r = client.post("/api/manage/people", {"email": "new@uni.edu", "first_name": "New",
+                                           "college_roll": "597", "external_id": "126999"},
+                    content_type="application/json")
+    assert r.status_code == 201
+    assert User.objects.get(email="new@uni.edu").college_roll == "597"
