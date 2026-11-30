@@ -531,6 +531,9 @@ function Reply() {
           Teachers and staff: your college email.
         </p>
         <SignInButton className={`${s.button} ${s.buttonBar}`}>Sign in to CampusVerse</SignInButton>
+        <p>
+          Another college? <Link href="/join">Bring CampusVerse to yours</Link>.
+        </p>
       </div>
     </section>
   );
@@ -568,6 +571,7 @@ function Footer() {
             <span>Wahdat Road, Lahore</span>
             <SignInButton className={s.linkButton}>Sign in</SignInButton>
             <a href="#questions">Questions</a>
+            <Link href="/join">Bring it to your college</Link>
           </address>
         </div>
         <p className={s.imprint}>© {new Date().getFullYear()} CampusVerse</p>

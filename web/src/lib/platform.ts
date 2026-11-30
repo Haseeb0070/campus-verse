@@ -39,3 +39,30 @@ export function usePlatform(enabled = true) {
     enabled,
   });
 }
+
+export interface CollegeRequest {
+  id: number;
+  college_name: string;
+  city: string;
+  email_domain: string;
+  students: number | null;
+  contact_name: string;
+  contact_email: string;
+  contact_role: string;
+  contact_phone: string;
+  message: string;
+  status: "waiting" | "approved" | "declined";
+  created_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+  decline_reason: string;
+  college_id: number | null;
+}
+
+export function useCollegeRequests(enabled = true) {
+  return useQuery({
+    queryKey: ["platform", "requests"],
+    queryFn: () => apiFetch<CollegeRequest[]>("/api/platform/requests"),
+    enabled,
+  });
+}

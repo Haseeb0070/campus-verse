@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from django.core.exceptions import ValidationError
 from ninja import Router, Schema, Status
 
 from apps.academic.models import Institution
@@ -153,5 +154,130 @@ def pause(request, college_id: int, payload: PauseIn):
     def go():
         platform.set_paused(request.user, college, payload.paused, payload.reason)
         return _one(request, college.pk)
+
+    return _call(go)
+
+
+# Requests from new colleges ------------------------------------------------------------------
+
+
+class RequestIn(Schema):
+    college_name: str
+    city: str = ""
+    email_domain: str = ""
+    students: int | None = None
+    contact_name: str
+    contact_email: str
+    contact_role: str = ""
+    contact_phone: str = ""
+    message: str = ""
+    # Left empty by people; bots that fill every field are quietly ignored.
+    website: str = ""
+
+
+class RequestOut(Schema):
+    id: int
+    college_name: str
+    city: str
+    email_domain: str
+    students: int | None
+    contact_name: str
+    contact_email: str
+    contact_role: str
+    contact_phone: str
+    message: str
+    status: str
+    created_at: datetime
+    decided_at: datetime | None
+    decided_by: str | None
+    decline_reason: str
+    college_id: int | None
+
+
+class ApproveIn(Schema):
+    name: str
+    short_name: str = ""
+    timezone: str = "Asia/Karachi"
+    email_domains: list[str] = []
+    admin_email: str
+    admin_first_name: str
+    admin_last_name: str = ""
+
+
+class DeclineIn(Schema):
+    reason: str = ""
+
+
+def _request_out(r) -> dict:
+    return {
+        "id": r.pk, "college_name": r.college_name, "city": r.city,
+        "email_domain": r.email_domain, "students": r.students,
+        "contact_name": r.contact_name, "contact_email": r.contact_email,
+        "contact_role": r.contact_role, "contact_phone": r.contact_phone, "message": r.message,
+        "status": r.status, "created_at": r.created_at, "decided_at": r.decided_at,
+        "decided_by": (r.decided_by.get_full_name() or r.decided_by.email)
+        if r.decided_by else None,
+        "decline_reason": r.decline_reason, "college_id": r.institution_id,
+    }
+
+
+def _request(pk: int):
+    from .models import CollegeRequest
+
+    return CollegeRequest.objects.select_related("decided_by").filter(pk=pk).first()
+
+
+@router.post("/requests", auth=None, response={201: dict, 422: ErrorOut, 429: ErrorOut})
+def ask(request, payload: RequestIn):
+    """The public "Bring CampusVerse to your college" form."""
+    from apps.core.ratelimit import TooMany
+    from apps.identity.adapters import AccountAdapter
+
+    if payload.website.strip():
+        return Status(201, {"ok": True})
+    data = payload.dict()
+    data.pop("website")
+    try:
+        platform.submit_request(ip=AccountAdapter(request).get_client_ip(request), **data)
+    except TooMany as err:
+        return Status(429, {"detail": str(err)})
+    except ValidationError as err:
+        return Status(422, {"detail": err.messages[0]})
+    return Status(201, {"ok": True})
+
+
+@router.get("/requests", response={200: list[RequestOut], 403: ErrorOut})
+def requests(request):
+    return _call(lambda: [_request_out(r) for r in platform.requests_list(request.user)])
+
+
+@router.post("/requests/{request_id}/approve",
+             response={200: RequestOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
+def approve(request, request_id: int, payload: ApproveIn):
+    req = _request(request_id)
+    if req is None:
+        return Status(404, {"detail": "That request doesn't exist."})
+
+    def go():
+        platform.approve_request(
+            request.user, req, name=payload.name, short_name=payload.short_name,
+            timezone_name=payload.timezone, email_domains=payload.email_domains,
+            admin_email=payload.admin_email, admin_first_name=payload.admin_first_name,
+            admin_last_name=payload.admin_last_name)
+        return _request_out(_request(request_id))
+
+    return _call(go)
+
+
+@router.post("/requests/{request_id}/decline",
+             response={200: RequestOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
+def decline(request, request_id: int, payload: DeclineIn):
+    req = _request(request_id)
+    if req is None:
+        return Status(404, {"detail": "That request doesn't exist."})
+
+    def go():
+        platform.decline_request(request.user, req, payload.reason)
+        return _request_out(_request(request_id))
 
     return _call(go)

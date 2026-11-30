@@ -192,3 +192,140 @@ def is_paused_for(user) -> bool:
 
 PAUSED_MESSAGE = ("CampusVerse is paused for your college right now. Your college's data is "
                   "safe; ask your college office when it will be back.")
+
+
+# Requests from new colleges ------------------------------------------------------------------
+
+
+def _owner_emails() -> list[str]:
+    from django.conf import settings
+
+    listed = [e.strip().lower() for e in settings.CAMPUSVERSE_PLATFORM_OWNERS if e.strip()]
+    supers = User.objects.filter(is_superuser=True, is_active=True).values_list("email", flat=True)
+    return sorted(set(listed) | {e.lower() for e in supers})
+
+
+def _limit_by_address(ip: str) -> None:
+    """At most five requests an hour from one address: the form is open to anyone."""
+    from django.core.cache import cache
+
+    from apps.core.ratelimit import TooMany
+
+    key = f"rl:college-request:{ip}"
+    if cache.add(key, 1, timeout=3600):
+        return
+    try:
+        count = cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, timeout=3600)
+        return
+    if count > 5:
+        raise TooMany("Too many requests from this network. Try again in an hour.")
+
+
+def submit_request(*, ip: str, college_name: str, city: str = "", email_domain: str = "",
+                   students: int | None = None, contact_name: str, contact_email: str,
+                   contact_role: str = "", contact_phone: str = "", message: str = ""):
+    """Anyone can ask to bring CampusVerse to their college; the platform owner is emailed."""
+    from django.core.mail import send_mail
+
+    from .models import CollegeRequest
+
+    _limit_by_address(ip)
+    college_name, contact_name = college_name.strip(), contact_name.strip()
+    contact_email = contact_email.strip().lower()
+    if not college_name or len(college_name) > 200:
+        raise ValidationError("Enter your college's name.")
+    if not contact_name or len(contact_name) > 120:
+        raise ValidationError("Enter your name.")
+    try:
+        validate_email(contact_email)
+    except ValidationError:
+        raise ValidationError("Enter an email address we can reply to.") from None
+    domain = email_domain.strip().lower().lstrip("@")
+    if domain and not DOMAIN.match(domain):
+        raise ValidationError("The email domain looks wrong (like college.edu.pk).")
+    if students is not None and not 0 < students <= 200000:
+        raise ValidationError("Enter roughly how many students the college has.")
+    if CollegeRequest.objects.filter(contact_email__iexact=contact_email,
+                                     status=CollegeRequest.Status.WAITING).exists():
+        raise ValidationError("We already have a request from this email and will reply soon.")
+    req = CollegeRequest.objects.create(
+        college_name=college_name, city=city.strip()[:100], email_domain=domain,
+        students=students, contact_name=contact_name, contact_email=contact_email,
+        contact_role=contact_role.strip()[:120], contact_phone=contact_phone.strip()[:32],
+        message=message.strip()[:1000],
+    )
+    owners = _owner_emails()
+
+    def tell():
+        send_mail(
+            subject="We got your request for CampusVerse",
+            message=(f"Hi {contact_name},\n\nThanks for asking to bring CampusVerse to "
+                     f"{college_name}. We'll look at your request and email you soon.\n"),
+            from_email=None, recipient_list=[contact_email], fail_silently=True,
+        )
+        if owners:
+            who = ", ".join(filter(None, [req.contact_role, contact_email, req.contact_phone]))
+            where = f", {req.city}" if req.city else ""
+            send_mail(
+                subject=f"New college request: {college_name}",
+                message=(f"{contact_name} ({who}) asks to bring CampusVerse to "
+                         f"{college_name}{where}.\n\n{req.message}\n\n"
+                         "Review it in the Platform console."),
+                from_email=None, recipient_list=owners, fail_silently=True,
+            )
+
+    transaction.on_commit(tell)
+    return req
+
+
+def requests_list(owner):
+    from .models import CollegeRequest
+
+    require_owner(owner)
+    return list(CollegeRequest.objects.select_related("decided_by", "institution"))
+
+
+@transaction.atomic
+def approve_request(owner, req, *, name: str, short_name: str, timezone_name: str,
+                    email_domains: list[str], admin_email: str, admin_first_name: str,
+                    admin_last_name: str = "") -> Institution:
+    """Creates the college (with the details as the owner settled them) and invites its first
+    admin, usually the person who asked."""
+    from .models import CollegeRequest
+
+    require_owner(owner)
+    if req.status != CollegeRequest.Status.WAITING:
+        raise ValidationError("This request was already answered.")
+    institution = add_college(owner, name=name, short_name=short_name,
+                              timezone_name=timezone_name, email_domains=email_domains,
+                              admin_email=admin_email, admin_first_name=admin_first_name,
+                              admin_last_name=admin_last_name)
+    req.status = CollegeRequest.Status.APPROVED
+    req.decided_by, req.decided_at, req.institution = owner, timezone.now(), institution
+    req.save(update_fields=["status", "decided_by", "decided_at", "institution"])
+    return institution
+
+
+@transaction.atomic
+def decline_request(owner, req, reason: str = "") -> None:
+    from django.core.mail import send_mail
+
+    from .models import CollegeRequest
+
+    require_owner(owner)
+    if req.status != CollegeRequest.Status.WAITING:
+        raise ValidationError("This request was already answered.")
+    req.status = CollegeRequest.Status.DECLINED
+    req.decided_by, req.decided_at = owner, timezone.now()
+    req.decline_reason = reason.strip()[:300]
+    req.save(update_fields=["status", "decided_by", "decided_at", "decline_reason"])
+    body = (f"Hi {req.contact_name},\n\nThank you for your interest in CampusVerse for "
+            f"{req.college_name}. We can't set it up for your college right now.")
+    if req.decline_reason:
+        body += f"\n\n{req.decline_reason}"
+    body += "\n\nYou're welcome to ask again later.\n"
+    transaction.on_commit(lambda: send_mail(
+        subject=f"Your CampusVerse request for {req.college_name}", message=body,
+        from_email=None, recipient_list=[req.contact_email], fail_silently=True))

@@ -85,3 +85,38 @@ class ImportRun(InstitutionScopedModel):
 
     def __str__(self):
         return f"{self.get_kind_display()} import {self.pk} ({self.status})"
+
+
+class CollegeRequest(models.Model):
+    """A college asking to use CampusVerse, from the public "Bring CampusVerse to your college"
+    form. The platform owner approves it (which creates the college and invites the contact as
+    its first admin) or declines it; either way the contact is emailed."""
+
+    class Status(models.TextChoices):
+        WAITING = "waiting"
+        APPROVED = "approved"
+        DECLINED = "declined"
+
+    college_name = models.CharField(max_length=200)
+    city = models.CharField(max_length=100, blank=True)
+    email_domain = models.CharField(max_length=253, blank=True)
+    students = models.PositiveIntegerField(null=True, blank=True)
+    contact_name = models.CharField(max_length=120)
+    contact_email = models.EmailField()
+    contact_role = models.CharField(max_length=120, blank=True)  # "Principal", "IT office"
+    contact_phone = models.CharField(max_length=32, blank=True)
+    message = models.TextField(max_length=1000, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.WAITING)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decline_reason = models.CharField(max_length=300, blank=True)
+    institution = models.ForeignKey("academic.Institution", null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.college_name} ({self.get_status_display()})"

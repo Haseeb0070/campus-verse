@@ -694,6 +694,12 @@ details[open] .chevron {
   margin: 0;
 }
 
+.replyCard p a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* ---------- Footer: the back of the card ---------- */
 
 .footer {

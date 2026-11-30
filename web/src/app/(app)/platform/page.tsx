@@ -6,7 +6,7 @@ import { PageTitle } from "@/components/page-title";
 import { Select } from "@/components/select";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { formatDateTime, relativeTime } from "@/lib/format";
-import { type College, usePlatform } from "@/lib/platform";
+import { type College, type CollegeRequest, useCollegeRequests, usePlatform } from "@/lib/platform";
 import { useMe } from "@/lib/queries";
 
 const field =
@@ -35,6 +35,9 @@ const domainsOf = (text: string) => text.split(/[\s,;]+/).map((d) => d.trim()).f
 export default function PlatformPage() {
   const me = useMe().data;
   const platform = usePlatform(!!me?.platform_owner);
+  const requests = useCollegeRequests(!!me?.platform_owner);
+  const waiting = (requests.data ?? []).filter((r) => r.status === "waiting");
+  const answered = (requests.data ?? []).filter((r) => r.status !== "waiting");
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const colleges = platform.data?.colleges ?? [];
@@ -79,6 +82,34 @@ export default function PlatformPage() {
 
       {message && <p role="status" className="glass rounded-row px-4 py-3 text-footnote text-success-ink">{message}</p>}
       {adding && <AddCollege onDone={(text) => { setAdding(false); if (text) setMessage(text); }} />}
+
+      {(waiting.length > 0 || answered.length > 0) && (
+        <section aria-labelledby="requests-h" className="flex flex-col gap-3">
+          <h2 id="requests-h" className="text-title-3 font-bold">
+            Requests <span className="text-ink-3">{waiting.length ? `${waiting.length} waiting` : "none waiting"}</span>
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {waiting.map((r) => <RequestCard key={r.id} request={r} onMessage={setMessage} />)}
+          </ul>
+          {answered.length > 0 && (
+            <details className="glass rounded-card px-5 py-3 text-footnote text-ink-2">
+              <summary className="cursor-pointer font-semibold text-ink">Answered requests ({answered.length})</summary>
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {answered.map((r) => (
+                  <li key={r.id}>
+                    <span className="font-semibold text-ink">{r.college_name}</span> · {r.contact_name} ({r.contact_email}) ·{" "}
+                    {r.status === "approved" ? "Approved" : "Declined"}
+                    {r.decided_at ? ` ${relativeTime(r.decided_at)}` : ""}
+                    {r.decline_reason ? `: ${r.decline_reason}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+
+      {colleges.length > 0 && <h2 className="text-title-3 font-bold">Colleges</h2>}
       {platform.isPending && me?.platform_owner && <p className="text-body text-ink-2">Loading…</p>}
       {platform.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(platform.error, "Couldn't load the colleges.")}</p>}
 
@@ -89,11 +120,13 @@ export default function PlatformPage() {
   );
 }
 
-function AddCollege({ onDone }: { onDone: (message?: string) => void }) {
+function AddCollege({ onDone, request }: { onDone: (message?: string) => void; request?: CollegeRequest }) {
   const queryClient = useQueryClient();
   const zones = useZones();
-  const [f, setF] = useState({ name: "", short_name: "", timezone: "Asia/Karachi", domains: "",
-    admin_email: "", admin_first_name: "", admin_last_name: "" });
+  const [first, ...rest] = (request?.contact_name ?? "").trim().split(/\s+/);
+  const [f, setF] = useState({ name: request?.college_name ?? "", short_name: "", timezone: "Asia/Karachi",
+    domains: request?.email_domain ?? "", admin_email: request?.contact_email ?? "",
+    admin_first_name: first ?? "", admin_last_name: rest.join(" ") });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
@@ -105,14 +138,14 @@ function AddCollege({ onDone }: { onDone: (message?: string) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const college = await apiFetch<College>("/api/platform/colleges", {
+      await apiFetch<unknown>(request ? `/api/platform/requests/${request.id}/approve` : "/api/platform/colleges", {
         method: "POST",
         body: JSON.stringify({ name: f.name, short_name: f.short_name, timezone: f.timezone,
           email_domains: domainsOf(f.domains), admin_email: f.admin_email,
           admin_first_name: f.admin_first_name, admin_last_name: f.admin_last_name }),
       });
       await queryClient.invalidateQueries({ queryKey: ["platform"] });
-      onDone(`${college.name} is added. ${f.admin_email.trim()} has an email with a link to set their password.`);
+      onDone(`${f.name.trim()} is added. ${f.admin_email.trim()} has an email with a link to set their password.`);
     } catch (err) {
       setError(errorDetail(err, "Couldn't add the college."));
       setBusy(false);
@@ -120,9 +153,10 @@ function AddCollege({ onDone }: { onDone: (message?: string) => void }) {
   }
 
   return (
-    <form onSubmit={submit} noValidate className="glass arrive flex flex-col gap-4 rounded-card p-6" aria-label="Add a college">
+    <form onSubmit={submit} noValidate className={`arrive flex flex-col gap-4 rounded-card p-6 ${request ? "bg-fill" : "glass"}`}
+      aria-label={request ? `Approve ${request.college_name}` : "Add a college"}>
       <div>
-        <h2 className="text-headline font-semibold">Add a college</h2>
+        <h2 className="text-headline font-semibold">{request ? "Approve and set up" : "Add a college"}</h2>
         <p className="text-footnote text-ink-2">
           It starts empty. Its first admin gets an email to set a password, then adds their people, subjects and
           timetable from Manage.
@@ -165,10 +199,55 @@ function AddCollege({ onDone }: { onDone: (message?: string) => void }) {
       <div className="flex justify-end gap-3">
         <button type="button" onClick={() => onDone()} className="press h-11 rounded-full bg-fill-strong px-5 text-body font-semibold">Cancel</button>
         <button type="submit" disabled={busy} className="press h-11 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60">
-          {busy ? "Adding…" : "Add college and invite admin"}
+          {busy ? "Adding…" : request ? "Approve, add college and invite admin" : "Add college and invite admin"}
         </button>
       </div>
     </form>
+  );
+}
+
+function RequestCard({ request: r, onMessage }: { request: CollegeRequest; onMessage: (m: string) => void }) {
+  const [panel, setPanel] = useState<null | "approve" | "decline">(null);
+  const [reason, setReason] = useState("");
+  const done = (m?: string) => { setPanel(null); if (m) onMessage(m); };
+  const { busy, error, call } = useCall(done);
+  return (
+    <li className="glass flex flex-col gap-3 rounded-card p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-headline font-semibold">{r.college_name}</p>
+          <p className="text-footnote text-ink-2">
+            {[r.city, r.students ? `about ${r.students} students` : "", r.email_domain ? `@${r.email_domain}` : ""].filter(Boolean).join(" · ") || "No details"}
+          </p>
+          <p className="mt-1 text-footnote text-ink">
+            {r.contact_name}{r.contact_role ? `, ${r.contact_role}` : ""} ·{" "}
+            <a href={`mailto:${r.contact_email}`} className="text-accent-ink hover:underline">{r.contact_email}</a>
+            {r.contact_phone ? ` · ${r.contact_phone}` : ""}
+          </p>
+          {r.message && <p className="mt-2 whitespace-pre-line text-body">{r.message}</p>}
+          <p className="mt-1 text-caption text-ink-3">Asked {relativeTime(r.created_at)}</p>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => setPanel((p) => (p === "approve" ? null : "approve"))} aria-expanded={panel === "approve"}
+            className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent">Approve</button>
+          <button onClick={() => setPanel((p) => (p === "decline" ? null : "decline"))} aria-expanded={panel === "decline"}
+            className="press h-9 rounded-full bg-fill-strong px-4 text-footnote font-semibold text-danger-ink">Decline</button>
+        </div>
+      </div>
+      {panel === "approve" && <AddCollege request={r} onDone={done} />}
+      {panel === "decline" && (
+        <PanelShell title={`Decline ${r.college_name}?`} busy={busy} error={error} action="Decline and email them" danger
+          onCancel={() => setPanel(null)}
+          onSubmit={() => call(`/api/platform/requests/${r.id}/decline`, "POST", { reason },
+            `${r.college_name}'s request is declined; ${r.contact_email} is told.`, "Couldn't decline it.")}>
+          <label className={label}>
+            Reason, sent to them (optional)
+            <input value={reason} onChange={(e) => setReason(e.target.value)} className={field} maxLength={300}
+              placeholder="We're only taking colleges in Lahore for now." />
+          </label>
+        </PanelShell>
+      )}
+    </li>
   );
 }
 
