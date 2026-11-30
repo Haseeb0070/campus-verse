@@ -37,7 +37,7 @@ export function RequestCard({ r }: { r: RepRequest }) {
       </p>
       {r.can_decide && (
         <div className="flex flex-wrap gap-2">
-          <button disabled={answer.isPending} onClick={() => answer.mutate({ id: r.id, kind: "decide", yes: true })}
+          <button disabled={answer.isPending} onClick={() => answer.mutate({ id: r.id, kind: "decide", yes: true, version: r.version })}
             className={`${button} bg-accent text-on-accent`}>Approve</button>
           <button disabled={answer.isPending} onClick={() => answer.mutate({ id: r.id, kind: "decide", yes: false })}
             className={`${button} bg-fill-strong`}>Decline</button>

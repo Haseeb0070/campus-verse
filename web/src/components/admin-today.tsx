@@ -14,7 +14,7 @@ const ACTIONS = [
   { href: "/manage/people", title: "People", detail: "Add, invite, edit and reset accounts" },
   { href: "/manage/academic", title: "Sections & subjects", detail: "Terms, sections, subjects, CRs and teachers" },
   { href: "/manage/import", title: "Import a timetable", detail: "Upload a file and review it first" },
-  { href: "/notices/new", title: "Post a notice", detail: "To the college, a department or a class" },
+  { href: "/notices/new", title: "Post a notice", detail: "To the campus, a department or a class" },
   { href: "/manage/reports", title: "Reports", detail: "Sign-ins, coursework, attendance, notices" },
   { href: "/manage/theme", title: "Theme", detail: "Colours, the guide and its name" },
 ];
@@ -92,8 +92,8 @@ export function AdminToday() {
         )}
       </header>
 
-      <section aria-label="The college at a glance" className="rounded-card border border-hero-line bg-hero p-6 text-white md:p-7 on-hero">
-        <p className="text-footnote font-semibold text-white/80">The college at a glance</p>
+      <section aria-label="The campus at a glance" className="rounded-card border border-hero-line bg-hero p-6 text-white md:p-7 on-hero">
+        <p className="text-footnote font-semibold text-white/80">The campus at a glance</p>
         {data ? (
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
             {tiles.map((t) => (
@@ -132,7 +132,7 @@ export function AdminToday() {
           </section>
 
           <section aria-labelledby="actions-h">
-            <h2 id="actions-h" className="mb-3 text-headline font-semibold">Manage the college</h2>
+            <h2 id="actions-h" className="mb-3 text-headline font-semibold">Manage the campus</h2>
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 min-[1800px]:grid-cols-3">
               {ACTIONS.map((a) => (
                 <li key={a.href}>

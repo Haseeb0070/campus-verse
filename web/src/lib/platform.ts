@@ -32,6 +32,8 @@ export interface College {
   yours: boolean;
   /** At most this many active students (a plan); null: no limit. */
   student_limit: number | null;
+  /** "two": a university roll and a class roll (affiliated college); "one": a single roll number. */
+  roll_numbers: "one" | "two";
 }
 
 export interface CollegeUsage {

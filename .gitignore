@@ -38,3 +38,6 @@ skills-lock.json
 
 # Rendered films stay on this computer (large; re-render with docs/presentation/render.mjs)
 docs/presentation/*.mp4
+
+# Real people's data for seed_college (SEED_STUDENTS_FILE) never goes in the repository
+*.students.csv

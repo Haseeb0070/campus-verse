@@ -13,8 +13,9 @@ $PY manage.py migrate --noinput
 # The shared cache table (sign-in lock-outs, rate limits) when there's no Redis. Safe to repeat.
 $PY manage.py createcachetable
 
-# A test deployment sets up Govt. Graduate College of Science once (it replaces any demo data on
-# its first run and does nothing after that). It needs SEED_PASSWORD for the accounts it creates.
+# A test deployment sets up Govt. Graduate College of Science (adds it once; later runs only add
+# students from SEED_STUDENTS_FILE). Its accounts get no password: send invites or reset links.
+# A failure is logged and the API still starts; the next start tries again.
 if [ "${DEMO_SEED:-false}" = "true" ]; then
   $PY manage.py seed_college || echo "seed_college failed; see the message above."
 fi

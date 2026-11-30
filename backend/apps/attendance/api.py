@@ -6,6 +6,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 
 from apps.academic.models import Institution, Section
+from apps.academic.rolls import class_roll
 from apps.chat.serializers import initials
 from apps.identity.roles import is_institution_admin
 
@@ -36,6 +37,8 @@ class MarkOut(Schema):
     initials: str
     status: str | None
     note: str
+    #: The CR/GR's own row: the teacher marks them, so they can't change it.
+    teacher_only: bool = False
 
 
 class OtherOut(Schema):
@@ -54,6 +57,8 @@ class SheetOut(Schema):
     saved_at: datetime | None
     locked: bool
     can_correct: bool
+    #: False for a CR/GR on a register someone else (the teacher) took.
+    can_change: bool = True
     taken_elsewhere: OtherOut | None
     marks: list[MarkOut]
 
@@ -145,6 +150,9 @@ def _call(fn):
 def _sheet_out(request, section, day, meeting_id) -> dict:
     data = services.sheet(request.user, section, day, meeting_id)
     session, other = data["session"], data["other"]
+    me = request.user
+    staff = services.is_teacher(me, section) or data["can_correct"]
+    own_locked = not staff and not services.own_mark_allowed(me, section)
     return {
         "section_id": section.pk,
         "title": f"{section.offering.course.code} · {section.code}",
@@ -152,6 +160,7 @@ def _sheet_out(request, section, day, meeting_id) -> dict:
         "taken_by": str(session.taken_by) if session else None,
         "saved_at": session.updated_at if session else None,
         "locked": data["locked"], "can_correct": data["can_correct"],
+        "can_change": staff or session is None or session.taken_by_id == me.pk,
         "taken_elsewhere": {
             "meeting_id": other.meeting_id,
             "time": f"{other.meeting.starts_at:%H:%M}" if other.meeting else None,
@@ -159,9 +168,11 @@ def _sheet_out(request, section, day, meeting_id) -> dict:
         } if other else None,
         "marks": [
             {"student_id": s.pk, "name": s.get_full_name() or s.email, "initials": initials(s),
-             "college_roll": s.college_roll, "university_roll": s.external_id,
+             "college_roll": class_roll(section.institution, s),
+             "university_roll": s.external_id,
              "status": data["saved"][s.pk].status if s.pk in data["saved"] else None,
-             "note": data["saved"][s.pk].note if s.pk in data["saved"] else ""}
+             "note": data["saved"][s.pk].note if s.pk in data["saved"] else "",
+             "teacher_only": own_locked and s.pk == me.pk}
             for s in data["students"]
         ],
     }
@@ -243,7 +254,7 @@ def report_csv(request, section_id: int):
         for s, m in data["students"]
     ]
     name = f"{section.offering.course.code} {section.code} attendance.csv"
-    return csv_response(name, ["College ID", "Name", "Classes", "Present", "Late", "Absent",
+    return csv_response(name, ["Campus ID", "Name", "Classes", "Present", "Late", "Absent",
                                "Excused", "Attendance"], rows)
 
 
@@ -285,4 +296,5 @@ def class_day_xlsx(request, section_id: int, day: date):
         raise HttpError(403, "Only the class's CR/GR, coordinators and admins can download the "
                              "whole day.")
     name = f"{section.code} attendance {day:%Y-%m-%d}.xlsx"
-    return xlsx_response(class_day(section, day), name)
+    rep_only = not services.can_correct(request.user, section)
+    return xlsx_response(class_day(section, day, request.user if rep_only else None), name)

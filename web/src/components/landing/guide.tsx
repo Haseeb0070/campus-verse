@@ -44,9 +44,9 @@ type Stop = { id: string | null; state: string; line: string };
 const STOPS: Stop[] = [
   { id: null, state: "happy", line: "Salaam! I’m {name}. Scroll and I’ll show you around CampusVerse." },
   { id: "week", state: "reading", line: "This is what a week looks like. Tap a day to see its classes and rooms." },
-  { id: "menu", state: "proud", line: "Students, teachers and the college office each get their own tools." },
+  { id: "menu", state: "proud", line: "Students, teachers and the campus office each get their own tools." },
   { id: "questions", state: "curious", line: "New here? Start with “How do I sign in?”." },
-  { id: "signin", state: "excited", line: "Ready? Use the email your college added you with." },
+  { id: "signin", state: "excited", line: "Ready? Use the email your campus added you with." },
   { id: "end", state: "celebrate", line: "See you in class!" },
 ];
 

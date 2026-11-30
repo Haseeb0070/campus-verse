@@ -56,7 +56,7 @@ function RepButtons({ link, requests }: { link: string; requests: RepRequest[] }
   const answer = useRepAnswer();
   if (!r || !(r.can_decide || r.can_reply)) return null;
   const button = "press h-11 rounded-full px-4 text-footnote font-semibold disabled:opacity-60 sm:h-9";
-  const go = (kind: "decide" | "reply", yes: boolean) => answer.mutate({ id: r.id, kind, yes });
+  const go = (kind: "decide" | "reply", yes: boolean) => answer.mutate({ id: r.id, kind, yes, version: r.version });
   return (
     <span className="mt-2 flex flex-wrap gap-2">
       {r.can_decide ? (

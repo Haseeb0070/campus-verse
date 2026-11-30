@@ -11,15 +11,15 @@ import { type RepsMine, useRepRequests, useRepsMine } from "@/lib/reps";
 function TeacherSettings({ mine }: { mine: RepsMine }) {
   const qc = useQueryClient();
   const save = useMutation({
-    mutationFn: (body: { without_approval: boolean } | { unblock: number }) =>
+    mutationFn: (body: { without_approval?: boolean; reps_mark_themselves?: boolean } | { unblock: number }) =>
       "unblock" in body
         ? apiFetch<RepsMine>(`/api/reps/blocks/${body.unblock}`, { method: "DELETE" })
         : apiFetch<RepsMine>("/api/reps/settings", { method: "PUT", body: JSON.stringify(body) }),
     // The switch moves at once; the server's answer replaces it, or it springs back on failure.
     onMutate: (body) => {
       const before = qc.getQueryData<RepsMine>(["reps", "mine"]);
-      if (before && "without_approval" in body) {
-        qc.setQueryData<RepsMine>(["reps", "mine"], { ...before, without_approval: body.without_approval });
+      if (before && !("unblock" in body)) {
+        qc.setQueryData<RepsMine>(["reps", "mine"], { ...before, ...body });
       }
       return { before };
     },
@@ -39,6 +39,17 @@ function TeacherSettings({ mine }: { mine: RepsMine }) {
         </span>
         <Switch checked={mine.without_approval} onChange={(v) => save.mutate({ without_approval: v })}
           label="Let CR and GR change my lectures without asking me" />
+      </span>
+      <span className="flex flex-wrap items-center justify-between gap-3 text-body">
+        <span>
+          Let them mark their own attendance
+          <span className="block text-footnote text-ink-2">
+            Off: when a CR or GR takes attendance, their own mark is left for you. On: they mark
+            themselves too. With approval on, you still see it before it counts.
+          </span>
+        </span>
+        <Switch checked={mine.reps_mark_themselves ?? false} onChange={(v) => save.mutate({ reps_mark_themselves: v })}
+          label="Let CR and GR mark their own attendance" />
       </span>
       {mine.blocked.length > 0 && (
         <div>

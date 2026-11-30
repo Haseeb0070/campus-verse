@@ -8,7 +8,7 @@ import { ChoiceField, DateTimeField } from "@/components/form";
 import { StackHeader } from "@/components/StackHeader";
 import { Avatar, Button, Card, Empty, Failed, Field, Skeleton, T } from "@/components/ui";
 import { errorDetail } from "@/lib/api";
-import { dayToDate, isoDay, matchStudents, useReport } from "@/lib/attendance";
+import { dayToDate, isoDay, matchStudents, rollLine, useReport } from "@/lib/attendance";
 import { useTeaching } from "@/lib/coursework";
 import { formatDateTime, formatDay, formatTime, todayIn } from "@/lib/format";
 import { useMe, useTimetable } from "@/lib/queries";
@@ -37,6 +37,7 @@ export default function Attendance() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const me = useMe().data;
+  const oneNumber = me?.institution?.roll_numbers === "one";
   const tz = me?.institution?.timezone;
   const today = todayIn(tz);
   const student = me?.kind === "student";
@@ -280,11 +281,9 @@ export default function Attendance() {
                   <T variant="bodyStrong" numberOfLines={1}>
                     {item.name}
                   </T>
-                  {item.college_roll || item.university_roll ? (
+                  {rollLine(item, oneNumber) ? (
                     <T variant="caption" tone="ink2" numberOfLines={1} style={{ fontWeight: "400", fontVariant: ["tabular-nums"] }}>
-                      {[item.college_roll && `Roll ${item.college_roll}`, item.university_roll && `Uni ${item.university_roll}`]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {rollLine(item, oneNumber)}
                     </T>
                   ) : null}
                 </View>
@@ -363,10 +362,11 @@ export default function Attendance() {
 }
 
 /**
- * Marks many students at once from what's typed: college rolls, university rolls or names (the
+ * Marks many students at once from what's typed: roll numbers (whole or short) or names (the
  * usual way: everyone present, then type the absentees). Nothing is saved until Save.
  */
 function QuickMark({ rows, onApply }: { rows: SheetRow[]; onApply: (ids: number[], mark: Mark, restTo?: Mark) => void }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const [text, setText] = useState("");
   const [result, setResult] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -390,7 +390,7 @@ function QuickMark({ rows, onApply }: { rows: SheetRow[]; onApply: (ids: number[
     setResult(
       onlyThese
         ? `${picked.length} present, the other ${rows.length - picked.length} absent.`
-        : `${picked.length} marked ${mark}: ${picked.map((r) => r.college_roll || r.name).join(", ")}.`,
+        : `${picked.length} marked ${mark}: ${picked.map((r) => r.college_roll || r.university_roll || r.name).join(", ")}.`,
     );
     if (!issues) setText("");
   }
@@ -398,10 +398,10 @@ function QuickMark({ rows, onApply }: { rows: SheetRow[]; onApply: (ids: number[
   return (
     <Card style={{ gap: 10 }}>
       <Field
-        label="Quick mark by college roll, university roll or name"
+        label={oneNumber ? "Quick mark by roll number or name" : "Quick mark by college roll, university roll or name"}
         value={text}
         onChangeText={setText}
-        placeholder="503 507 512, or 126201, or Ali Raza"
+        placeholder={oneNumber ? "45 47 52, or BSCS-F23-045, or Ali Raza" : "503 507 512, or 126201, or Ali Raza"}
         autoCapitalize="words"
         autoCorrect={false}
         returnKeyType="done"
@@ -424,7 +424,9 @@ function QuickMark({ rows, onApply }: { rows: SheetRow[]; onApply: (ids: number[
         </T>
       ) : null}
       <T variant="caption" tone="ink3" style={{ fontWeight: "400" }}>
-        Separate with spaces or commas; 503-520 marks a range of college rolls. Nothing is saved until you press Save.
+        {oneNumber
+          ? "Separate with spaces or commas. The end of a roll number is enough (45 for BSCS-F23-045), and 40-52 marks a range. Nothing is saved until you press Save."
+          : "Separate with spaces or commas; 503-520 marks a range of college rolls. Nothing is saved until you press Save."}
       </T>
     </Card>
   );

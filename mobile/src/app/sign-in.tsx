@@ -58,7 +58,7 @@ export default function SignIn() {
   async function submit() {
     setError(null);
     if (step === "password") {
-      if (!email.trim() || !password) return setError("Enter your college email and password.");
+      if (!email.trim() || !password) return setError("Enter your campus email and password.");
       setBusy(true);
       const result = await auth.signIn(email, password);
       setBusy(false);
@@ -71,7 +71,7 @@ export default function SignIn() {
       setBusy(false);
       if (failure) setError(failure);
     } else if (step === "reset") {
-      if (!email.trim()) return setError("Enter your college email.");
+      if (!email.trim()) return setError("Enter your campus email.");
       setBusy(true);
       const failure = await auth.requestReset(email);
       setBusy(false);
@@ -136,10 +136,10 @@ export default function SignIn() {
             tone="onField"
             style={{ marginTop: 56, fontFamily: font.display, fontSize: 44, lineHeight: 46, letterSpacing: -0.9 }}
           >
-            Your college,{"\n"}on one screen.
+            Your campus,{"\n"}on one screen.
           </T>
           <T variant="body" tone="onFieldMuted" style={{ marginTop: 16, fontSize: 16, lineHeight: 24 }}>
-            Timetable, room changes, notices, coursework and subject chat, with your college email.
+            Timetable, room changes, notices, coursework and subject chat, with your campus email.
           </T>
         </Animated.View>
 
@@ -165,7 +165,7 @@ export default function SignIn() {
           {step === "password" && (
             <View style={{ gap: 14 }}>
                 <Field
-                  label="College email"
+                  label="Campus email"
                   value={email}
                   onChangeText={setEmail}
                   placeholder="name@college.edu.pk"
@@ -222,7 +222,7 @@ export default function SignIn() {
               </T>
               <View style={{ gap: 14 }}>
                 <Field
-                  label="College email"
+                  label="Campus email"
                   value={email}
                   onChangeText={setEmail}
                   keyboardType="email-address"
@@ -271,7 +271,7 @@ export default function SignIn() {
                 </T>
               </Pressable>
               <T variant="callout" style={{ color: paper.ink3, textAlign: "center" }}>
-                No account? Your college creates it and emails you an invite.
+                No account? Your campus creates it and emails you an invite.
               </T>
             </View>
           ) : step !== "resetSent" ? (

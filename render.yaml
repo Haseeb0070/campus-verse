@@ -69,10 +69,20 @@ services:
         value: "false"
       - key: OPEN_SIGNUP
         value: "false"
-      # Emails (invites, password resets) are printed to the service log until a mail provider
-      # is set here, e.g. smtp+tls://user:password@smtp.example.com:587
+      # The mail provider for invites and password resets, e.g.
+      # smtp+tls://user:password@smtp.example.com:587, set in the dashboard (sync: false, so a
+      # Blueprint sync never replaces it). Unset, emails are only printed to the service log.
       - key: EMAIL_URL
-        value: consolemail://
+        sync: false
+      # The same long random string as PROXY_SHARED_SECRET on Vercel (the web app). Django then
+      # trusts the visitor address the web app's proxy passes along, for per-address sign-in
+      # limits. Set it on Vercel (and redeploy the web app) before setting it here.
+      - key: PROXY_SHARED_SECRET
+        sync: false
+      # seed_college only (DEMO_SEED): where the students' CSV is (college_roll, university_roll,
+      # name). Real students' details are never kept in the repository.
+      - key: SEED_STUDENTS_FILE
+        sync: false
       - key: WEB_CONCURRENCY
         value: "2"
 

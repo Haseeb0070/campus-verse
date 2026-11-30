@@ -7,7 +7,8 @@ from ninja import File, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
 
-from apps.academic.models import Department
+from apps.academic import rolls
+from apps.academic.models import Department, Institution
 from apps.chat.serializers import initials
 from apps.governance.models import AuditLog
 from apps.identity import profile
@@ -420,8 +421,17 @@ def revoke(request, role_id: int):
     return _call(lambda: (people.revoke_role(request.user, assignment), Status(204, None))[1])
 
 
-def _template(kind: str) -> HttpResponse:
-    response = HttpResponse(imports.kind_of(kind).template, content_type="text/csv")
+def _template(kind: str, request=None) -> HttpResponse:
+    body = imports.kind_of(kind).template
+    if kind == ImportRun.Kind.PEOPLE and request is not None:
+        from .import_kinds import PEOPLE_TEMPLATE_ONE
+
+        # Signed in on the web (a session), or told by the app: a college with one roll number.
+        user = getattr(request, "user", None)
+        if request.GET.get("rolls") == "one" or (
+                user is not None and user.is_authenticated and rolls.one_number(user.institution)):
+            body = PEOPLE_TEMPLATE_ONE
+    response = HttpResponse(body, content_type="text/csv")
     response["Content-Disposition"] = f'attachment; filename="{kind}-template.csv"'
     return response
 
@@ -447,7 +457,7 @@ def timetable_template_xlsx(request):
 def kind_template(request, kind: str):
     if kind not in ImportRun.Kind.values:
         raise HttpError(404, "Unknown kind of import")
-    return _template(kind)
+    return _template(kind, request)
 
 
 @router.get("/imports", response=list[ImportOut])
@@ -638,12 +648,40 @@ def set_theme(request, payload: ThemeIO):
     return Status(200, cleaned)
 
 
+class RollNumbersIO(Schema):
+    roll_numbers: str
+
+
+@router.put("/roll-numbers", response={200: RollNumbersIO, 403: ErrorOut, 422: ErrorOut})
+def set_roll_numbers(request, payload: RollNumbersIO):
+    """One roll number (a university) or two (an affiliated college's university and class roll).
+    Switching to one hides class rolls; nothing is deleted."""
+    _admin(request)
+    from apps.governance import audit
+
+    if payload.roll_numbers not in Institution.RollNumbers.values:
+        return Status(422, {"detail": "Choose one roll number or two."})
+    institution = request.user.institution
+    if institution.roll_numbers != payload.roll_numbers:
+        audit.record(actor=request.user, action="institution.roll_numbers", target=institution,
+                     changes={"roll_numbers": [institution.roll_numbers, payload.roll_numbers]})
+        institution.roll_numbers = payload.roll_numbers
+        institution.save(update_fields=["roll_numbers", "updated_at"])
+    return Status(200, {"roll_numbers": institution.roll_numbers})
+
+
 @router.get("/people.csv", response={200: None, 403: ErrorOut})
 def people_csv(request, kind: str = ""):
     """Everyone at the institution (or one kind), with their roles and when they last signed in."""
     from apps.core.exports import csv_response
 
     _admin(request)
+    institution = request.user.institution
+    if rolls.one_number(institution):
+        id_headers, ids_of = ["Roll number"], lambda u: [u.external_id]
+    else:
+        id_headers = ["University roll", "College roll"]
+        ids_of = lambda u: [u.external_id, u.college_roll]  # noqa: E731
     qs = User.objects.filter(institution_id=request.user.institution_id)
     if kind in User.Kind.values:
         qs = qs.filter(kind=kind)
@@ -653,13 +691,12 @@ def people_csv(request, kind: str = ""):
             r.role.replace("_", " ") + (f" ({r.department.name})" if r.department else "")
             for r in u.roles.all()
         )
-        rows.append([u.external_id, u.college_roll, u.first_name, u.last_name, u.email, u.kind,
+        rows.append([*ids_of(u), u.first_name, u.last_name, u.email, u.kind,
                      "Active" if u.is_active else "Deactivated",
                      "Invited" if not u.has_usable_password() else "Signed up", roles,
                      u.last_login.strftime("%Y-%m-%d") if u.last_login else "Never"])
-    return csv_response("people.csv", ["University roll", "College roll", "First name",
-                                       "Last name", "Email", "Type", "Status", "Account",
-                                       "Roles", "Last signed in"], rows)
+    return csv_response("people.csv", [*id_headers, "First name", "Last name", "Email", "Type",
+                                       "Status", "Account", "Roles", "Last signed in"], rows)
 
 
 @router.get("/reports.csv", response={200: None, 403: ErrorOut})

@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { ChipGroup } from "@/components/chip-group";
 import { DatePicker } from "@/components/date-picker";
 import { Select } from "@/components/select";
 import { Switch } from "@/components/switch";
@@ -561,6 +562,42 @@ function AttendanceCard() {
   );
 }
 
+// Roll numbers (admins) --------------------------------------------------------------------
+
+function RollNumbersCard() {
+  const queryClient = useQueryClient();
+  const institution = useMe().data?.institution;
+  const [error, setError] = useState<string | null>(null);
+  if (!institution) return null;
+  const value = institution.roll_numbers ?? "two";
+
+  async function choose(next: "one" | "two") {
+    if (next === value) return;
+    setError(null);
+    try {
+      await apiFetch("/api/manage/roll-numbers", { method: "PUT", body: JSON.stringify({ roll_numbers: next }) });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+    } catch (err) {
+      setError(errorDetail(err, "Couldn't save. Try again."));
+    }
+  }
+
+  return (
+    <section aria-labelledby="rolls-h" className="glass flex flex-col gap-3 rounded-card p-5">
+      <h2 id="rolls-h" className="text-headline font-semibold">Roll numbers</h2>
+      <ChipGroup label="Students have" value={value} onChange={choose} className="self-start"
+        options={[{ value: "two", label: "University and class roll" }, { value: "one", label: "One roll number" }]} />
+      <p className="text-footnote text-ink-2">
+        {value === "one"
+          ? "Each student has one roll number. Class lists and registers follow it."
+          : "Affiliated colleges: the university's roll number, and your own class roll that sets the class list's order."}
+        {" "}Switching to one roll number hides class rolls without deleting them.
+      </p>
+      {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
+    </section>
+  );
+}
+
 export default function AcademicPage() {
   const structure = useStructure();
   const s = structure.data;
@@ -593,6 +630,7 @@ export default function AcademicPage() {
           <CoursesCard s={s} />
           <DepartmentsCard s={s} />
           {s.is_admin && <TermsCard s={s} />}
+          {s.is_admin && <RollNumbersCard />}
           {s.is_admin && <AttendanceCard />}
         </>
       )}

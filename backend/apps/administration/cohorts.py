@@ -225,8 +225,7 @@ def enroll_members(subject: Section) -> int:
     # bulk_create skips the post_save signal, so refresh each student's access here.
     SectionEnrollment.objects.bulk_create(new)
     if new:
-        from apps.core.audience import invalidate_context
+        from apps.core.audience import invalidate_contexts
 
-        for e in new:
-            invalidate_context(e.student_id)
+        invalidate_contexts(e.student_id for e in new)
     return len(new)

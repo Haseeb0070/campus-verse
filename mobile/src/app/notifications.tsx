@@ -235,7 +235,7 @@ function RepButtons({ link, requests }: { link: string; requests: RepRequest[] }
   const answer = useRepAnswer();
   if (!r || !(r.can_decide || r.can_reply)) return null;
   const go = (kind: "decide" | "reply", yes: boolean) =>
-    answer.mutate({ id: r.id, kind, yes }, { onError: (err) => Alert.alert("That didn't work", errorDetail(err, "Try again.")) });
+    answer.mutate({ id: r.id, kind, yes, version: r.version }, { onError: (err) => Alert.alert("That didn't work", errorDetail(err, "Try again.")) });
   return (
     <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
       {r.can_decide ? (

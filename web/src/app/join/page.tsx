@@ -34,7 +34,7 @@ export default function JoinPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!f.college_name.trim()) return setError("Enter your college's name.");
+    if (!f.college_name.trim()) return setError("Enter your campus's name.");
     if (!f.contact_name.trim()) return setError("Enter your name.");
     if (!/^\S+@\S+\.\S+$/.test(f.contact_email.trim())) return setError("Enter an email address we can reply to.");
     const students = f.students.trim() ? Number(f.students.replace(/[^\d]/g, "")) : null;
@@ -58,10 +58,10 @@ export default function JoinPage() {
       <div className="w-full max-w-[560px]">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <Link href="/" aria-label="CampusVerse home"><LogoMark className="size-12 rounded-[14px]" /></Link>
-          <h1 className="text-title-1 font-bold">Bring CampusVerse to your college</h1>
+          <h1 className="text-title-1 font-bold">Bring CampusVerse to your campus</h1>
           <p className="max-w-md text-body text-ink-2">
-            Timetables, notices, class chat, coursework and attendance, with your college&apos;s own people and
-            colours. Tell us about your college and we&apos;ll set it up.
+            Timetables, notices, class chat, coursework and attendance, with your campus&apos;s own people and
+            colours. Tell us about your campus and we&apos;ll set it up.
           </p>
         </div>
 
@@ -69,7 +69,7 @@ export default function JoinPage() {
           <div className="glass rounded-card p-6 text-center">
             <p className="text-headline font-semibold">Thanks, your request is in</p>
             <p className="mt-1 text-body text-ink-2">
-              We&apos;ve emailed {f.contact_email.trim()} to confirm. Once your college is set up, you&apos;ll get an
+              We&apos;ve emailed {f.contact_email.trim()} to confirm. Once your campus is set up, you&apos;ll get an
               email with a link to set your password as its admin.
             </p>
             <Link href="/" className="press mt-4 inline-flex h-11 items-center rounded-full bg-fill-strong px-5 text-body font-semibold">
@@ -78,9 +78,9 @@ export default function JoinPage() {
           </div>
         ) : (
           <form onSubmit={submit} noValidate className="glass flex flex-col gap-4 rounded-card p-6">
-            <p className="text-headline font-semibold">Your college</p>
+            <p className="text-headline font-semibold">Your campus</p>
             <label className={label}>
-              College name
+              Campus name
               <input value={f.college_name} onChange={set("college_name")} className={field} maxLength={200} autoComplete="organization" />
             </label>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -94,7 +94,7 @@ export default function JoinPage() {
               </label>
             </div>
             <label className={label}>
-              College email domain (if it has one)
+              Campus email domain (if it has one)
               <input value={f.email_domain} onChange={set("email_domain")} className={field} placeholder="college.edu.pk" />
               <span className="font-normal text-ink-3">Optional. Students and teachers can use personal emails too.</span>
             </label>

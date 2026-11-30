@@ -530,7 +530,7 @@ def department_people_csv(request, department: int | None = None, kind: str = ""
     rows = [(u.external_id, u.first_name, u.last_name, u.email, u.kind, u.n,
              u.last_login.strftime("%Y-%m-%d") if u.last_login else "Never")
             for u in _dept_people(request, department, "", kind)]
-    return csv_response("department people.csv", ["College ID", "First name", "Last name",
+    return csv_response("department people.csv", ["Campus ID", "First name", "Last name",
                                                   "Email", "Type", "Subjects", "Last signed in"],
                         rows)
 

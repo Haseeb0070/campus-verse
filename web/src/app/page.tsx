@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Landing } from "@/components/landing/landing";
 
 export const metadata: Metadata = {
-  title: "CampusVerse · Your college, on one screen",
+  title: "CampusVerse · Your campus, on one screen",
   description:
-    "The class app for colleges: timetable and room changes, notices, coursework, attendance and subject chat, with your college email. Each college has its own.",
+    "The class app for campuses: timetable and room changes, notices, coursework, attendance and subject chat, with your campus email. Each campus has its own.",
 };
 
 /** The public landing page. The app itself starts at /today, behind sign-in. A signed-out visitor

@@ -18,7 +18,7 @@ const COLUMNS: { name: string; needed: boolean; example: string; about: string }
   { name: "Start", needed: true, example: "8:30", about: "8:30, 13:45 or 1:45 PM. 1:00 to 6:59 without AM/PM is read as afternoon." },
   { name: "End", needed: true, example: "9:30", about: "Or use one Time column instead of Start and End: 8:30-9:30." },
   { name: "Room", needed: false, example: "B-21", about: "New rooms are added. Online for an online class. Blank if not decided." },
-  { name: "Teacher", needed: false, example: "Saima Turab", about: "Email, college ID or name. Several: separate with / or ;." },
+  { name: "Teacher", needed: false, example: "Saima Turab", about: "Email, campus ID or name. Several: separate with / or ;." },
   { name: "Type", needed: false, example: "Lecture", about: "Lecture, Lab or Tutorial. Blank is Lecture." },
 ];
 

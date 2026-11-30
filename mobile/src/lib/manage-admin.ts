@@ -191,10 +191,10 @@ export function useAdminTheme() {
 
 /** The built-in themes, by name. Their colours come from the app's own palette (theme/palette.ts). */
 export const THEMES: { key: string; name: string; blurb: string }[] = [
-  { key: "campus", name: "Campus Blue", blurb: "College blue on cool paper, navy sidebar. The default." },
+  { key: "campus", name: "Campus Blue", blurb: "Campus blue on cool paper, navy sidebar. The default." },
   { key: "evergreen", name: "Evergreen", blurb: "Terracotta on deep green, warm paper." },
   { key: "indus", name: "Indus", blurb: "Saffron on river blue." },
-  { key: "maroon", name: "Maroon", blurb: "College maroon with old gold." },
+  { key: "maroon", name: "Maroon", blurb: "Campus maroon with old gold." },
   { key: "olive", name: "Olive", blurb: "Mustard on olive, like an old notebook." },
   { key: "teal", name: "Teal", blurb: "Coral on deep teal." },
   { key: "slate", name: "Slate", blurb: "Sky blue on charcoal, quiet and cool." },

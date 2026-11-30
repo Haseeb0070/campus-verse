@@ -29,9 +29,17 @@ def notify(
     """Record one notification per recipient (never for the actor), then deliver it the ways
     each person chose: live in the app, by email, or both. Safe to run again for the same event:
     the (recipient, dedupe_key) constraint means no duplicates and no second email."""
+    from apps.identity.models import User
+
     from .preferences import channels, group_for
 
     wanted = set(recipients) - {actor_id}
+    if not wanted:
+        return 0
+    # Deactivated people get nothing: no stored notification, email, live event or push.
+    wanted = set(
+        User.objects.filter(pk__in=wanted, is_active=True).values_list("pk", flat=True)
+    )
     if not wanted:
         return 0
     already = set(
@@ -158,7 +166,9 @@ def _students(section_id: int) -> set[int]:
 
     return set(
         SectionEnrollment.objects.filter(
-            section_id=section_id, status=SectionEnrollment.Status.ACTIVE
+            section_id=section_id,
+            status=SectionEnrollment.Status.ACTIVE,
+            student__is_active=True,
         ).values_list("student_id", flat=True)
     )
 

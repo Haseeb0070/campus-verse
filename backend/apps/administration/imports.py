@@ -34,6 +34,9 @@ from .people import require_admin
 from .tables import read_table
 from .timetable_file import DAY_LABEL  # noqa: F401  (used by timetable.py)
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+TOO_BIG = "The file is larger than 10 MB. Split it, or remove unused sheets and columns."
+
 
 def current_term(institution_id: int) -> AcademicTerm:
     term = AcademicTerm.objects.filter(institution_id=institution_id, is_current=True).first()
@@ -102,9 +105,13 @@ def preview(admin, upload, kind: str = ImportRun.Kind.TIMETABLE, *, source=None)
     name = (upload.name or "").lower()
     if not name.endswith((".csv", ".xlsx")):
         raise ValidationError("Upload a .csv or .xlsx file.")
+    if (getattr(upload, "size", None) or 0) > MAX_UPLOAD_BYTES:
+        raise ValidationError(TOO_BIG)  # before reading any of it
     term = current_term(admin.institution_id) if k.needs_term else None
     upload.seek(0)
-    raw = upload.read()
+    raw = upload.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise ValidationError(TOO_BIG)
     upload.seek(0)
     plan = _plan_for(kind, admin.institution_id, term, raw, name)  # check before storing
     stored = store_upload(admin, upload)
@@ -123,6 +130,14 @@ def apply(admin, run: ImportRun) -> ImportRun:
     run = ImportRun.objects.select_for_update().get(pk=run.pk)
     if run.status != ImportRun.Status.PREVIEW:
         raise ValidationError("This import was already applied or discarded.")
+    if kind_of(run.kind).needs_term:
+        current = AcademicTerm.objects.filter(institution_id=run.institution_id,
+                                              is_current=True).values_list("pk", flat=True)
+        if run.term_id is None or run.term_id not in set(current):
+            raise ValidationError(
+                "The current term changed since this preview. Upload the file again to import "
+                "into the current term."
+            )
     fresh = _replan(run)
     if _signature(run.kind, fresh) != run.plan_signature:
         raise ValidationError(
@@ -154,15 +169,20 @@ def resolve(admin, run: ImportRun, choices: dict) -> ImportRun:
         raise ValidationError("This import was already applied or discarded.")
     if run.kind != ImportRun.Kind.TIMETABLE:
         raise ValidationError("Only timetable imports have missing items to choose for.")
-    run.resolutions = run.resolutions | timetable_plan.clean_resolutions(run.plan, choices)
+    cleaned = timetable_plan.clean_resolutions(run.plan, choices)
+    run.resolutions = run.resolutions | cleaned
     run.plan = _replan(run)
     run.plan_signature = _signature(run.kind, run.plan)
     run.save(update_fields=["resolutions", "plan", "plan_signature", "updated_at"])
+    audit.record(actor=admin, action="import.resolved", target=run,
+                 changes={"choices": cleaned, "summary": run.plan["summary"]})
     return run
 
 
+@transaction.atomic
 def discard(admin, run: ImportRun) -> ImportRun:
     require_admin(admin)
+    run = ImportRun.objects.select_for_update().get(pk=run.pk)
     if run.status != ImportRun.Status.PREVIEW:
         raise ValidationError("Only an import waiting for review can be discarded.")
     run.status = ImportRun.Status.DISCARDED

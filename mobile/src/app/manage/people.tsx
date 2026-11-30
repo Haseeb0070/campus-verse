@@ -9,6 +9,7 @@ import { StackHeader } from "@/components/StackHeader";
 import { Avatar, Button, Card, Empty, Failed, Field, IconButton, Pill, Press, Skeleton, T } from "@/components/ui";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
+import { useMe } from "@/lib/queries";
 import {
   type ManagedPerson,
   type PersonKind,
@@ -107,8 +108,14 @@ export default function PeopleScreen() {
   );
 }
 
-function meta(x: ManagedPerson) {
-  return `${x.email} · ${x.sections} ${x.sections === 1 ? "subject" : "subjects"} · ${
+/** The class roll, or the one roll number at a college that has only one. */
+function rollOf(x: ManagedPerson, oneNumber: boolean) {
+  const roll = oneNumber ? x.external_id : x.college_roll;
+  return roll ? `Roll ${roll} · ` : "";
+}
+
+function meta(x: ManagedPerson, oneNumber = false) {
+  return `${rollOf(x, oneNumber)}${x.email} · ${x.sections} ${x.sections === 1 ? "subject" : "subjects"} · ${
     x.last_login ? `last signed in ${relativeTime(x.last_login)}` : "never signed in"
   }`;
 }
@@ -126,6 +133,7 @@ function PersonPills({ person: x }: { person: ManagedPerson }) {
 }
 
 function PersonCard({ person: x, onPress }: { person: ManagedPerson; onPress: () => void }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   return (
     <Press accessibilityRole="button" accessibilityLabel={`${x.name}. Manage`} scaleTo={0.99} onPress={onPress}>
       <Card style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", opacity: x.is_active ? 1 : 0.7 }}>
@@ -136,7 +144,7 @@ function PersonCard({ person: x, onPress }: { person: ManagedPerson; onPress: ()
           </T>
           <PersonPills person={x} />
           <T variant="callout" tone="ink2">
-            {meta(x)}
+            {meta(x, oneNumber)}
           </T>
         </View>
       </Card>
@@ -147,6 +155,7 @@ function PersonCard({ person: x, onPress }: { person: ManagedPerson; onPress: ()
 /* ---------- Invite ---------- */
 
 function InviteSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const action = useManageAction();
   const [email, setEmail] = useState("");
   const [first, setFirst] = useState("");
@@ -218,8 +227,14 @@ function InviteSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
           <Field label="Last name" value={last} onChangeText={setLast} autoCapitalize="words" />
           {kind === "student" ? (
             <>
-              <Field label="College roll number" value={collegeRoll} onChangeText={setCollegeRoll} keyboardType="number-pad" placeholder="503" />
-              <Field label="University roll number" value={uniRoll} onChangeText={setUniRoll} keyboardType="number-pad" placeholder="126201" />
+              {oneNumber ? null : (
+                <Field label="College roll number" value={collegeRoll} onChangeText={setCollegeRoll} keyboardType="number-pad" placeholder="503" />
+              )}
+              {oneNumber ? (
+                <Field label="Roll number" value={uniRoll} onChangeText={setUniRoll} autoCapitalize="characters" autoCorrect={false} placeholder="BSCS-F23-045" />
+              ) : (
+                <Field label="University roll number" value={uniRoll} onChangeText={setUniRoll} keyboardType="number-pad" placeholder="126201" />
+              )}
             </>
           ) : null}
           <FormError text={error} />
@@ -237,6 +252,7 @@ type Mode = "idle" | "edit" | "role" | "reset";
 function PersonSheet({ person: x, onClose }: { person: ManagedPerson; onClose: () => void }) {
   const p = useTheme();
   const { me } = useManageAccess();
+  const oneNumber = me?.institution?.roll_numbers === "one";
   const action = useManageAction();
   const [mode, setMode] = useState<Mode>("idle");
   const [resetLink, setResetLink] = useState<string | null>(null);
@@ -298,7 +314,7 @@ function PersonSheet({ person: x, onClose }: { person: ManagedPerson; onClose: (
           <View style={{ gap: 6 }}>
             <PersonPills person={x} />
             <T variant="callout" tone="ink2">
-              {meta(x)}
+              {meta(x, oneNumber)}
             </T>
           </View>
 
@@ -454,6 +470,7 @@ function AddRole({
 /** Fix someone's details: names, email, student/teacher/staff and their college ID. */
 function EditPerson({ person: x, onDone }: { person: ManagedPerson; onDone: (message?: string) => void }) {
   const p = useTheme();
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const action = useManageAction();
   const [first, setFirst] = useState(x.first_name);
   const [last, setLast] = useState(x.last_name);
@@ -487,8 +504,10 @@ function EditPerson({ person: x, onDone }: { person: ManagedPerson; onDone: (mes
         autoCapitalize="none"
         autoCorrect={false}
       />
-      <Field label="College roll number" value={collegeRoll} onChangeText={setCollegeRoll} keyboardType="number-pad" placeholder="503" />
-      <Field label="University roll number" value={externalId} onChangeText={setExternalId} autoCapitalize="characters" autoCorrect={false} />
+      {oneNumber ? null : (
+        <Field label="College roll number" value={collegeRoll} onChangeText={setCollegeRoll} keyboardType="number-pad" placeholder="503" />
+      )}
+      <Field label={oneNumber ? "Roll number" : "University roll number"} value={externalId} onChangeText={setExternalId} autoCapitalize="characters" autoCorrect={false} />
       <ChoiceField
         label="Type"
         value={kind}

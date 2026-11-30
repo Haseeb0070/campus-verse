@@ -22,6 +22,17 @@ class Institution(TimeStampedModel):
     # Set by the platform owner (a plan, a trial): at most this many active students. Blank: no
     # limit. Adding students beyond it is refused; nobody already in is removed.
     student_limit = models.PositiveIntegerField(null=True, blank=True)
+
+    class RollNumbers(models.TextChoices):
+        # Affiliated colleges: the university's roll number, and the college's own class roll.
+        TWO = "two", "A university roll number and a class roll number"
+        # Universities (and anyone else with a single number): just the one.
+        ONE = "one", "One roll number"
+
+    # How students are numbered (see apps/academic/rolls.py). With one, the class roll is
+    # hidden everywhere, never deleted, so switching back brings it back.
+    roll_numbers = models.CharField(max_length=8, choices=RollNumbers.choices,
+                                    default=RollNumbers.TWO)
     # Attendance only exists once the institution approves it (SRS 5.12), and students only
     # see their own records if its policy allows.
     attendance_enabled = models.BooleanField(default=False)

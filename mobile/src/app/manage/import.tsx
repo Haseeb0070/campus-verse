@@ -115,7 +115,7 @@ export default function ImportScreen() {
               <T variant="callout" tone="ink2">
                 {`${IMPORT_KINDS[kind].about} You'll see every change before anything is saved, and nothing is ever deleted.`}
               </T>
-              <DownloadRow label="Download template" path={`/api/manage/imports/${kind}/template.csv`} name={`${kind}-template.csv`} />
+              <DownloadRow label="Download template" path={`/api/manage/imports/${kind}/template.csv${me?.institution?.roll_numbers === "one" ? "?rolls=one" : ""}`} name={`${kind}-template.csv`} />
               {file ? (
                 <FileRow f={file} onRemove={() => setFile(null)} />
               ) : (
