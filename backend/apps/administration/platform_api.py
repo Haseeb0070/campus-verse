@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from ninja import Router, Schema, Status
 
 from apps.academic.models import Institution
+from apps.identity.roles import is_platform_owner
 
 from . import platform
 from .structure_api import ErrorOut, _call
@@ -92,6 +93,14 @@ def _college(pk: int) -> Institution | None:
 
 
 NOT_FOUND = Status(404, {"detail": "That college doesn't exist."})
+FORBIDDEN = Status(403, {"detail": "Only the CampusVerse platform owner can do this."})
+
+
+@router.get("/public", auth=None, response={200: dict})
+def public(request):
+    """The landing page's "Used at" line: active colleges' names, nothing else."""
+    colleges = Institution.objects.filter(is_active=True).order_by("name")
+    return {"colleges": [{"name": c.name, "short_name": c.short_name} for c in colleges]}
 
 
 @router.get("", response={200: PlatformOut, 403: ErrorOut})
@@ -116,6 +125,8 @@ def add(request, payload: NewCollegeIn):
 @router.put("/colleges/{college_id}",
             response={200: CollegeOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
 def change(request, college_id: int, payload: CollegeIn):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
     college = _college(college_id)
     if college is None:
         return NOT_FOUND
@@ -132,6 +143,8 @@ def change(request, college_id: int, payload: CollegeIn):
 @router.post("/colleges/{college_id}/admins",
              response={200: CollegeOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
 def add_admin(request, college_id: int, payload: NewAdminIn):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
     college = _college(college_id)
     if college is None:
         return NOT_FOUND
@@ -147,6 +160,8 @@ def add_admin(request, college_id: int, payload: NewAdminIn):
 @router.post("/colleges/{college_id}/pause",
              response={200: CollegeOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
 def pause(request, college_id: int, payload: PauseIn):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
     college = _college(college_id)
     if college is None:
         return NOT_FOUND
@@ -254,6 +269,8 @@ def requests(request):
 @router.post("/requests/{request_id}/approve",
              response={200: RequestOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
 def approve(request, request_id: int, payload: ApproveIn):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
     req = _request(request_id)
     if req is None:
         return Status(404, {"detail": "That request doesn't exist."})
@@ -272,6 +289,8 @@ def approve(request, request_id: int, payload: ApproveIn):
 @router.post("/requests/{request_id}/decline",
              response={200: RequestOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
 def decline(request, request_id: int, payload: DeclineIn):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
     req = _request(request_id)
     if req is None:
         return Status(404, {"detail": "That request doesn't exist."})

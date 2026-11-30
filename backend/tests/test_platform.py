@@ -71,8 +71,6 @@ def test_adding_a_college_invites_its_first_admin(
 def test_details_are_checked(client, campus, owner):
     client.force_login(owner)
     Institution.objects.filter(pk=campus.inst.pk).update(email_domains=["test.edu"])
-    taken = post(client, f"{URL}/colleges", NEW | {"email_domains": ["test.edu"]})
-    assert taken.status_code == 422 and "Test University" in taken.json()["detail"]
     gmail = post(client, f"{URL}/colleges", NEW | {"email_domains": ["gmail.com"]})
     assert gmail.status_code == 422 and "public mail" in gmail.json()["detail"]
     existing = post(client, f"{URL}/colleges", NEW | {"admin_email": campus.ayesha.email})
@@ -129,3 +127,48 @@ def test_the_owner_cant_pause_their_own_college(client, campus, owner):
     r = post(client, f"{URL}/colleges/{campus.inst.pk}/pause", {"paused": True})
     assert r.status_code == 422
     assert Institution.objects.get(pk=campus.inst.pk).is_active
+
+
+def test_email_addresses_never_decide_the_college(client, campus, owner):
+    # Even on another college's listed domain, or a personal address, a college can add anyone:
+    # they belong to the college that added them.
+    other = campus.outsider.institution
+    Institution.objects.filter(pk=other.pk).update(email_domains=["other.edu"])
+    client.force_login(campus.admin)
+    for body in ({"email": "new@other.edu", "first_name": "New"},
+                 {"email": "new@gmail.com", "first_name": "New"},
+                 {"email": "guest@other.edu", "first_name": "Guest", "kind": "teacher"}):
+        assert post(client, "/api/manage/people", body).status_code == 201
+    assert User.objects.get(email="new@other.edu").institution_id == campus.inst.pk
+    client.force_login(owner)
+    r = post(client, f"{URL}/colleges", NEW | {"admin_email": "head@other.edu"})
+    assert r.status_code == 201
+
+def test_the_landing_page_lists_active_colleges_only(campus, owner):
+    other = campus.outsider.institution
+    Institution.objects.filter(pk=other.pk).update(is_active=False)
+    names = [c["name"] for c in Client().get(f"{URL}/public").json()["colleges"]]
+    assert names == ["Test University"]
+
+
+def test_a_college_admin_cant_take_over_the_owner_account(client, campus, owner, settings):
+    # Another admin at the owner's own college.
+    from apps.identity.models import RoleAssignment as RA
+
+    deputy = campus.teacher
+    RA.objects.create(institution=campus.inst, user=deputy, role="institution_admin")
+    client.force_login(deputy)
+    base = f"/api/manage/people/{owner.pk}"
+    assert client.post(f"{base}/password-reset").status_code == 403
+    assert client.post(f"{base}/reset-two-step").status_code == 403
+    r = client.patch(base, json.dumps({"first_name": "X", "email": "x@test.edu",
+                                       "kind": "staff"}), content_type="application/json")
+    assert r.status_code == 403
+    # Nor hand out an owner's address to a new account.
+    settings.CAMPUSVERSE_PLATFORM_OWNERS = [owner.email, "boss@test.edu"]
+    r = post(client, "/api/manage/people", {"email": "boss@test.edu", "first_name": "B",
+                                             "kind": "staff"})
+    assert r.status_code == 422
+    # Platform endpoints say "forbidden" before saying whether something exists.
+    assert post(client, f"{URL}/colleges/999999/pause", {"paused": True}).status_code == 403
+    assert post(client, f"{URL}/requests/999999/decline", {}).status_code == 403

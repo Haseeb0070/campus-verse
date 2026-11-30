@@ -53,7 +53,26 @@ def send_invite(user, invited_by) -> None:
     )
 
 
-@transaction.atomic
+def _guard_owner(admin, person) -> None:
+    """Nobody but the platform owner can reset, edit, deactivate or take roles from the platform
+    owner's account: a college admin who could would get every college."""
+    from apps.identity.roles import is_platform_owner
+
+    if is_platform_owner(person) and person.pk != admin.pk and not is_platform_owner(admin):
+        raise PermissionDenied("Only the CampusVerse platform owner can change this account.")
+
+
+def _not_owner_email(admin, email: str) -> None:
+    """The addresses that make someone platform owner can't be given out by a college admin."""
+    from django.conf import settings
+
+    from apps.identity.roles import is_platform_owner
+
+    owners = {e.strip().lower() for e in settings.CAMPUSVERSE_PLATFORM_OWNERS}
+    if email.lower() in owners and not is_platform_owner(admin):
+        raise ValidationError("This email can't be used.")
+
+
 def _clean_roll(institution_id: int, college_roll: str, person=None) -> str:
     """A college roll number: short, and nobody else's at the college."""
     roll = (college_roll or "").strip()
@@ -78,6 +97,7 @@ def _clean_id(institution_id: int, external_id: str, person=None) -> str:
     return ext
 
 
+@transaction.atomic
 def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
            external_id: str = "", college_roll: str = ""):
     require_admin(admin)
@@ -90,6 +110,7 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
         raise ValidationError("Choose student, teacher or staff.")
     if User.objects.filter(email__iexact=email).exists():
         raise ValidationError("Someone with that email already has an account.")
+    _not_owner_email(admin, email)
     first_name, last_name = first_name.strip(), last_name.strip()
     if not first_name:
         raise ValidationError("Enter a first name.")
@@ -113,6 +134,7 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
 
 def resend_invite(admin, person) -> None:
     require_admin(admin)
+    _guard_owner(admin, person)
     _same_institution(admin, person)
     if person.has_usable_password():
         raise ValidationError("This person has already set a password.")
@@ -123,6 +145,7 @@ def resend_invite(admin, person) -> None:
 @transaction.atomic
 def set_active(admin, person, active: bool) -> None:
     require_admin(admin)
+    _guard_owner(admin, person)
     _same_institution(admin, person)
     if person.pk == admin.pk and not active:
         raise ValidationError("You can't deactivate your own account.")
@@ -163,6 +186,7 @@ def grant_role(admin, person, *, role: str, department_id: int | None = None):
 @transaction.atomic
 def revoke_role(admin, assignment: RoleAssignment) -> None:
     require_admin(admin)
+    _guard_owner(admin, assignment.user)
     _same_institution(admin, assignment.user)
     if (
         assignment.user_id == admin.pk
@@ -180,6 +204,7 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
     """Fix someone's details: names, email, student/teacher/staff and their ID in the college's
     own records (a roll number)."""
     require_admin(admin)
+    _guard_owner(admin, person)
     _same_institution(admin, person)
     email = email.strip().lower()
     try:
@@ -188,6 +213,8 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
         raise ValidationError("Enter a valid email address.") from None
     if User.objects.filter(email__iexact=email).exclude(pk=person.pk).exists():
         raise ValidationError("Someone else already has that email.")
+    if email != person.email.lower():
+        _not_owner_email(admin, email)
     if kind not in User.Kind.values:
         raise ValidationError("Choose student, teacher or staff.")
     first_name, last_name, external_id = first_name.strip(), last_name.strip(), external_id.strip()
@@ -220,6 +247,7 @@ def password_reset_link(admin, person) -> str:
     """A link that lets this person choose a new password, emailed to them and handed to the admin
     (to pass on in person while email isn't set up). It works once and expires."""
     require_admin(admin)
+    _guard_owner(admin, person)
     _same_institution(admin, person)
     if not person.is_active:
         raise ValidationError("Reactivate this person first.")
@@ -245,6 +273,7 @@ def reset_two_step(admin, person) -> int:
     from allauth.mfa.models import Authenticator
 
     require_admin(admin)
+    _guard_owner(admin, person)
     _same_institution(admin, person)
     removed, _ = Authenticator.objects.filter(user=person).delete()
     if removed:

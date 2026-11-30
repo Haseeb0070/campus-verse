@@ -34,7 +34,7 @@ def test_clean_theme_checks_every_field():
             clean_theme({**GOOD, **bad})
 
 
-def test_public_theme_and_admin_changes(client, campus):
+def test_public_theme_and_admin_changes(client, campus, settings):
     # Anyone, signed in or not, gets the site's look; at first the default.
     assert client.get("/api/theme").json() == DEFAULT_THEME
 
@@ -49,6 +49,10 @@ def test_public_theme_and_admin_changes(client, campus):
     assert client.get("/api/manage/theme").json()["guide_name"] == "Noor"
 
     client.logout()
+    # Signed out, the shared site shows CampusVerse's own look, not one college's...
+    assert client.get("/api/theme").json()["preset"] == DEFAULT_THEME["preset"]
+    # ...unless the server names a college for its public pages.
+    settings.CAMPUSVERSE_PUBLIC_INSTITUTION = campus.inst.slug
     public = client.get("/api/theme").json()
     assert public["preset"] == "maroon" and public["guide_body"] == "#2a6f97"
 
@@ -108,7 +112,7 @@ def test_a_custom_theme_needs_every_colour_for_light_and_dark(client, campus):
     client.force_login(campus.admin)
     body = {**GOOD, "preset": "custom", "custom": {"light": LIGHT, "dark": DARK}}
     assert put(client, "/api/manage/theme", body).status_code == 200
-    client.logout()
+    client.force_login(campus.ayesha)
     public = client.get("/api/theme").json()
     assert public["preset"] == "custom" and public["custom"]["light"]["accent"] == "#1d6f5f"
 

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Landing } from "@/components/landing/landing";
 
 export const metadata: Metadata = {
-  title: "CampusVerse · Govt. Graduate College of Science",
+  title: "CampusVerse · Your college, on one screen",
   description:
-    "The class app of Govt. Graduate College of Science, Lahore: timetable and room changes, notices, coursework and subject chat, with your college email.",
+    "The class app for colleges: timetable and room changes, notices, coursework, attendance and subject chat, with your college email. Each college has its own.",
 };
 
 /** The public landing page. The app itself starts at /today, behind sign-in. A signed-out visitor

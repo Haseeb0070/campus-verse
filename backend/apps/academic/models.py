@@ -15,9 +15,9 @@ class Institution(TimeStampedModel):
     is_active = models.BooleanField(default=True)
     paused_reason = models.CharField(max_length=200, blank=True)
     paused_at = models.DateTimeField(null=True, blank=True)
-    # The college's own email domains ("gcslahore.edu.pk"): how the shared site tells colleges
-    # apart. Each domain belongs to one college. People on other domains (an admin can add anyone)
-    # still belong to the college that added them.
+    # The college's own email domains ("gcslahore.edu.pk"), for reference only: email never
+    # decides anything. Students, teachers and whole colleges may use personal addresses; a
+    # person belongs to the college that added them.
     email_domains = models.JSONField(default=list, blank=True)
     # Attendance only exists once the institution approves it (SRS 5.12), and students only
     # see their own records if its policy allows.

@@ -63,11 +63,8 @@ def _clean_domains(domains: list[str], institution: Institution | None) -> list[
             raise ValidationError(f"{d} is a public mail service, so it can't mark a college.")
         if d not in cleaned:
             cleaned.append(d)
-    others = Institution.objects.exclude(pk=institution.pk if institution else None)
-    for other in others:
-        taken = set(cleaned) & {x.lower() for x in other.email_domains or []}
-        if taken:
-            raise ValidationError(f"{sorted(taken)[0]} already belongs to {other.name}.")
+    # Several colleges may share one (affiliated colleges on a university's domain): domains are
+    # for reference only and never decide who belongs where.
     return cleaned
 
 

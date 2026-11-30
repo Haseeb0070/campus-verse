@@ -237,8 +237,8 @@ function Hero() {
         <div className={s.heroCardBody}>
           <HeroTitle />
           <p className={s.heroLead}>
-            The class app of Govt. Graduate College of Science, Lahore: your timetable, room changes,
-            notices, coursework and section chat, with your college email.
+            The class app for your college: your timetable, room changes, notices, coursework and
+            section chat, all in one place.
           </p>
           <div className={s.heroActions}>
             <SignInButton className={s.button}>Sign in</SignInButton>
@@ -436,15 +436,19 @@ function Menu() {
 /* ---------- Questions, beside the phone ---------- */
 
 const FACTS = [
-  ["Students", "your-roll-number@gcslahore.edu.pk"],
-  ["Teachers and staff", "the college email the office gave you"],
+  ["Students", "the email your college added you with"],
+  ["Teachers and staff", "the email your college added you with"],
   ["On a phone", "any browser, no app to install"],
 ];
 
 const FAQ: [string, string][] = [
   [
     "How do I sign in?",
-    "Use your university roll number as your email, for example 126000@gcslahore.edu.pk, with the password the college gave you. Change the password after your first sign-in.",
+    "Use the email your college added you with (your college email, or a personal one if you don't have one) and the password from your college office. Change the password after your first sign-in.",
+  ],
+  [
+    "My college isn't on CampusVerse. Can it join?",
+    "Yes. Anyone at the college (the principal, the IT office or a teacher) can ask from the “Bring CampusVerse to your college” page. Each college gets its own CampusVerse: its own people, subjects, timetable, chats and colours, and nobody from another college can see any of it.",
   ],
   [
     "Can I message a teacher or a classmate privately?",
@@ -526,9 +530,7 @@ function Reply() {
           Sign in
         </h2>
         <p>
-          Students: your roll number @gcslahore.edu.pk.
-          <br />
-          Teachers and staff: your college email.
+          Students, teachers and staff: the email your college added you with.
         </p>
         <SignInButton className={`${s.button} ${s.buttonBar}`}>Sign in to CampusVerse</SignInButton>
         <p>
@@ -540,6 +542,19 @@ function Reply() {
 }
 
 /* ---------- Footer: the back of the card ---------- */
+
+/** The colleges on CampusVerse now (only their names; nothing else is public). */
+function UsedAt() {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    fetch("/api/platform/public")
+      .then((r) => (r.ok ? r.json() : { colleges: [] }))
+      .then((d: { colleges?: { name: string }[] }) => setNames((d.colleges ?? []).map((c) => c.name)))
+      .catch(() => undefined); // the page reads fine without it
+  }, []);
+  if (names.length === 0) return null;
+  return <p>Used at {names.join(", ")}.</p>;
+}
 
 function Footer() {
   return (
@@ -553,9 +568,10 @@ function Footer() {
         <div className={s.backMessage}>
           <p className={s.title}>See you in class.</p>
           <p>
-            CampusVerse is the class app of Govt. Graduate College of Science, built for its students,
-            teachers and office.
+            CampusVerse is the class app for colleges, built for their students, teachers and offices.
+            Each college has its own, with its own people, timetable and colours.
           </p>
+          <UsedAt />
         </div>
         <div className={s.backAddress}>
           <Image
@@ -567,8 +583,7 @@ function Footer() {
             alt=""
           />
           <address>
-            <span>Govt. Graduate College of Science</span>
-            <span>Wahdat Road, Lahore</span>
+            <span>CampusVerse</span>
             <SignInButton className={s.linkButton}>Sign in</SignInButton>
             <a href="#questions">Questions</a>
             <Link href="/join">Bring it to your college</Link>

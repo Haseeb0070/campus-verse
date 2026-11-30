@@ -96,7 +96,7 @@ export default function JoinPage() {
             <label className={label}>
               College email domain (if it has one)
               <input value={f.email_domain} onChange={set("email_domain")} className={field} placeholder="college.edu.pk" />
-              <span className="font-normal text-ink-3">What students&apos; and teachers&apos; college emails end in.</span>
+              <span className="font-normal text-ink-3">Optional. Students and teachers can use personal emails too.</span>
             </label>
 
             <p className="mt-2 text-headline font-semibold">You</p>

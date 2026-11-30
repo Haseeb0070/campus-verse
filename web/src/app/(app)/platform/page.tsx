@@ -178,7 +178,7 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
         <label className={`${label} sm:col-span-2`}>
           Email domains
           <input value={f.domains} onChange={(e) => set("domains")(e.target.value)} className={field} placeholder="college.edu.pk" />
-          <span className="font-normal text-ink-3">The college&apos;s own email addresses end in these. Separate several with commas. Leave it empty if its people use Gmail and the like.</span>
+          <span className="font-normal text-ink-3">Optional, for your reference only: email never decides who belongs to which college. Separate several with commas.</span>
         </label>
         <p className="text-footnote font-semibold text-ink sm:col-span-2">First admin</p>
         <label className={label}>

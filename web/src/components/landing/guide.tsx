@@ -46,7 +46,7 @@ const STOPS: Stop[] = [
   { id: "week", state: "reading", line: "This is what a week looks like. Tap a day to see its classes and rooms." },
   { id: "menu", state: "proud", line: "Students, teachers and the college office each get their own tools." },
   { id: "questions", state: "curious", line: "New here? Start with “How do I sign in?”." },
-  { id: "signin", state: "excited", line: "Ready? Use your roll number @gcslahore.edu.pk." },
+  { id: "signin", state: "excited", line: "Ready? Use the email your college added you with." },
   { id: "end", state: "celebrate", line: "See you in class!" },
 ];
 

@@ -121,7 +121,8 @@ def guide_name_for(user, theme: dict) -> str:
 
 def public_institution(user=None):
     """Whose theme the public pages show: the signed-in person's institution, else the one named
-    by CAMPUSVERSE_PUBLIC_INSTITUTION, else the first active one."""
+    by CAMPUSVERSE_PUBLIC_INSTITUTION, else none (CampusVerse's own look: the site is shared by
+    every college, so signed-out visitors don't get one college's colours)."""
     from .models import Institution
 
     if user is not None and getattr(user, "is_authenticated", False) and user.institution_id:
@@ -129,10 +130,8 @@ def public_institution(user=None):
     slug = getattr(settings, "CAMPUSVERSE_PUBLIC_INSTITUTION", "")
     qs = Institution.objects.filter(is_active=True)
     if slug:
-        found = qs.filter(slug=slug).first()
-        if found:
-            return found
-    return qs.order_by("pk").first()
+        return qs.filter(slug=slug).first()
+    return None
 
 
 def _clean_custom(custom, *, required: bool) -> dict:
