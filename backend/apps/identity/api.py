@@ -48,6 +48,7 @@ class MeOut(Schema):
     guide_rename: bool
     guide_name_default: str
     read_receipts: bool
+    tours_seen: list[str] = []
     institution: InstitutionOut | None
     roles: list[str]
     # Runs CampusVerse itself: sees the Platform console.
@@ -83,6 +84,7 @@ def me(request):
         "guide_rename": theme["guide_rename"],
         "guide_name_default": theme["guide_name"],
         "read_receipts": user.read_receipts,
+        "tours_seen": user.tours_seen or [],
         "institution": user.institution,
         "roles": sorted({r.role for r in user.roles.filter(institution_id=user.institution_id)}),
         "platform_owner": is_platform_owner(user),
@@ -153,6 +155,28 @@ def set_appearance(request, payload: AppearanceIn):
         return Status(422, {"detail": "Choose light or dark."})
     request.user.appearance = payload.appearance
     request.user.save(update_fields=["appearance"])
+    return Status(204, None)
+
+
+TOURS = {"student", "teacher", "rep", "admin"}
+
+
+class TourIn(Schema):
+    tour: str
+    # False: show it again next time (Take the tour again clears it).
+    seen: bool = True
+
+
+@router.put("/tours", response={204: None, 422: ErrorOut})
+def set_tour(request, payload: TourIn):
+    """Marks a guided tour finished or skipped (or not, to see it again), on every device."""
+    if payload.tour not in TOURS:
+        return Status(422, {"detail": "Unknown tour."})
+    seen = [t for t in (request.user.tours_seen or []) if t in TOURS and t != payload.tour]
+    if payload.seen:
+        seen.append(payload.tour)
+    request.user.tours_seen = sorted(seen)
+    request.user.save(update_fields=["tours_seen"])
     return Status(204, None)
 
 

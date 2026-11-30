@@ -72,6 +72,10 @@ class User(AbstractUser):
     # messages, and you don't see whether they've read yours (both ways, as in most chat apps).
     read_receipts = models.BooleanField(default=True)
 
+    # The guided tours this person finished or skipped ("student", "teacher", "rep", "admin"),
+    # kept on the account so the web and the app don't both show them.
+    tours_seen = models.JSONField(default=list, blank=True)
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
 

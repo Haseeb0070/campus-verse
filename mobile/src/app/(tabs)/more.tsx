@@ -2,6 +2,7 @@ import { router, type Href } from "expo-router";
 import { View } from "react-native";
 import { Icon, type IconName } from "@/components/Icon";
 import { HeaderActions, Screen } from "@/components/Screen";
+import { tourTapped, useTour, useTourTarget } from "@/components/Tour";
 import { Stagger } from "@/components/Stagger";
 import { Card, Divider, Press, T } from "@/components/ui";
 import { useModerationSummary } from "@/lib/feed";
@@ -9,11 +10,12 @@ import { useMe } from "@/lib/queries";
 import { useRepRequests, useRepsMine } from "@/lib/reps";
 import { useTheme } from "@/theme";
 
-type Item = { icon: IconName; label: string; detail: string; href: Href; badge?: number };
+type Item = { icon: IconName; label: string; detail: string; href: Href; badge?: number; onPress?: () => void };
 
 /** Everything that isn't a tab, in one place: the More tab in the bottom bar. */
 export default function More() {
   const me = useMe().data;
+  const tour = useTour();
   const reps = useRepsMine(!!me && me.kind !== "staff").data;
   const moderation = useModerationSummary().data;
   const teaches = !!me?.sections.some((s) => s.teaching);
@@ -55,6 +57,7 @@ export default function More() {
     { icon: "bell", label: "Notifications", detail: "Everything that happened", href: "/notifications" },
     { icon: "user", label: "Profile and settings", detail: "Light or dark, notifications, your name", href: "/profile" },
     { icon: "moon", label: "Account and security", detail: "Password and two-step sign-in", href: "/security" },
+    { icon: "star", label: "Guided tour", detail: "A step-by-step look at everything here", href: "/more", onPress: () => tour.start() },
   ];
   const groups: [string, Item[]][] = [
     ["Campus", campus],
@@ -91,12 +94,18 @@ export default function More() {
 
 function Row({ item }: { item: Item }) {
   const p = useTheme();
+  const spot = useTourTarget(`more:${String(item.href)}`);
   return (
+    <View ref={spot} collapsable={false}>
     <Press
       accessibilityRole="button"
       accessibilityLabel={item.badge ? `${item.label}, ${item.badge} waiting` : item.label}
       scaleTo={0.99}
-      onPress={() => router.push(item.href)}
+      onPress={() => {
+        tourTapped(`more:${String(item.href)}`);
+        if (item.onPress) item.onPress();
+        else router.push(item.href);
+      }}
       style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, paddingHorizontal: 14, minHeight: 60 }}
     >
       <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
@@ -117,5 +126,6 @@ function Row({ item }: { item: Item }) {
       ) : null}
       <Icon name="chevron" size={18} color={p.ink3} />
     </Press>
+    </View>
   );
 }

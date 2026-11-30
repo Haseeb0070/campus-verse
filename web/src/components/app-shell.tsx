@@ -355,6 +355,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <Link
           href="/search"
+          data-tour="nav:/search"
           aria-label={`Search (${modKey} K)`}
           title={mini ? `Search (${modKey} K)` : undefined}
           className={`flex h-10 shrink-0 items-center gap-2.5 rounded-control border border-white/10 bg-white/[0.06] text-footnote text-side-muted transition-colors hover:bg-white/[0.12] hover:text-side-strong ${
@@ -389,6 +390,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <li key={href}>
                       <Link
                         href={href}
+                        data-tour={`nav:${href}`}
                         onClick={goTo(href)}
                         aria-current={active ? "page" : undefined}
                         title={mini ? label : undefined}
@@ -434,6 +436,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <Link
             href="/profile"
+            data-tour="nav:/profile"
             aria-current={isActive("/profile") ? "page" : undefined}
             aria-label={mini ? `Your profile, ${user.full_name}` : undefined}
             title="Your profile"
@@ -550,6 +553,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link
             key={href}
             href={href}
+            data-tour={`nav:${href}`}
             onClick={goTo(href)}
             aria-current={isActive(href) ? "page" : undefined}
             className={`press relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-control text-[11px] font-semibold ${
@@ -566,6 +570,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         ))}
         <button
+          data-tour="nav:more"
           onClick={() => setMoreOpen((o) => !o)}
           aria-expanded={moreOpen}
           aria-controls="more-menu"

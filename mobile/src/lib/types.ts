@@ -18,6 +18,8 @@ export interface Me {
   appearance: "light" | "dark";
   /** "Seen" in one-to-one chats, both ways. */
   read_receipts?: boolean;
+  /** Guided tours finished or skipped (components/Tour). */
+  tours_seen?: string[];
   full_name: string;
   kind: "student" | "teacher" | "staff";
   institution: {

@@ -1,5 +1,10 @@
 import { AppShell } from "@/components/app-shell";
+import { TourProvider } from "@/components/tour/tour";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+  return (
+    <TourProvider>
+      <AppShell>{children}</AppShell>
+    </TourProvider>
+  );
 }

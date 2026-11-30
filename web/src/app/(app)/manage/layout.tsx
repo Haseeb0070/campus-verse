@@ -57,6 +57,7 @@ export default function ManageLayout({ children }: { children: React.ReactNode }
                   <Link
                     key={l.href}
                     href={l.href}
+                    data-tour={`nav:${l.href}`}
                     aria-current={active ? "page" : undefined}
                     className={`press flex h-10 items-center rounded-control px-3 text-body ${
                       active ? "bg-accent font-semibold text-on-accent" : "text-ink hover:bg-fill"

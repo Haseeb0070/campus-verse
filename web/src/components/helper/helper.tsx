@@ -27,7 +27,7 @@ import s from "./helper.module.css";
  * States of its own, made only of the catalogue's calm clips: the built-in "idle" and "curious"
  * spin the avatar all the way round now and then, which is too much for a corner of the app.
  */
-const LIBRARY = {
+export const LIBRARY = {
   clips: [],
   faces: [],
   states: [
@@ -44,7 +44,7 @@ function roleOf(me: Me | undefined): Role {
   return "student";
 }
 
-function useGuide(name: string, colours: { body: string; cap: string; tassel: string }) {
+export function useGuide(name: string, colours: { body: string; cap: string; tassel: string }) {
   return useMemo(() => {
     const [base, board, tassel] = character.body.nodes;
     return createAvatar({
@@ -205,6 +205,7 @@ function HelperInner() {
       <button
         type="button"
         ref={button}
+        data-tour="verse"
         className={s.avatar}
         onClick={onTap}
         {...life.pointer}

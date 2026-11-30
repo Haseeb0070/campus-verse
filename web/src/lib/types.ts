@@ -24,6 +24,8 @@ export interface Me {
   guide_name_default: string;
   /** "Seen" in one-to-one chats, both ways. */
   read_receipts: boolean;
+  /** Guided tours finished or skipped (components/tour). */
+  tours_seen?: string[];
   full_name: string;
   kind: "student" | "teacher" | "staff";
   institution: {

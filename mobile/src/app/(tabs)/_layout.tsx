@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "@/components/Icon";
 import { useUnreadTotal } from "@/lib/chat";
 import { useModerationSummary } from "@/lib/feed";
+import { tourTapped, useTourTarget } from "@/components/Tour";
 import { useMe } from "@/lib/queries";
 import { useRepRequests } from "@/lib/reps";
 import { font, useTheme } from "@/theme";
@@ -74,11 +75,13 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         return (
           <Fragment key={route.key}>
           {tab.name === "more" && showManage ? (
+            <TourSpot id="tab:manage">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={manageLabel!}
               onPress={() => {
                 if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
+                tourTapped("tab:manage");
                 router.push("/manage");
               }}
               style={{ flex: 1, alignItems: "center", gap: 4, paddingTop: 8, paddingBottom: 4, minHeight: 52 }}
@@ -88,12 +91,15 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               </View>
               <Text style={{ fontFamily: font.medium, fontSize: 11, color: p.onSideMuted }}>{manageLabel}</Text>
             </Pressable>
+            </TourSpot>
           ) : null}
+          <TourSpot id={`tab:${tab.name}`}>
           <Pressable
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
             accessibilityLabel={badge ? `${tab.label}, ${badge} unread` : tab.label}
             onPress={() => {
+              tourTapped(`tab:${tab.name}`);
               if (focused) return;
               if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
               navigateToTab(route.key);
@@ -144,9 +150,20 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               {tab.label}
             </Text>
           </Pressable>
+          </TourSpot>
           </Fragment>
         );
       })}
+    </View>
+  );
+}
+
+/** A tab the guided tour can point at. */
+function TourSpot({ id, children }: { id: string; children: React.ReactNode }) {
+  const ref = useTourTarget(id);
+  return (
+    <View ref={ref} collapsable={false} style={{ flex: 1 }}>
+      {children}
     </View>
   );
 }

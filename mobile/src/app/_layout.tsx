@@ -18,6 +18,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Intro } from "@/components/Intro";
 import { CelebrateHost } from "@/components/Celebrate";
 import { ErrorPopup } from "@/components/ErrorPopup";
+import { TourProvider } from "@/components/Tour";
 import { LiveBanner } from "@/components/LiveBanner";
 import { ApiError } from "@/lib/api";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -114,6 +115,7 @@ function Navigator() {
       {/* Android's own navigation buttons (on phones that use them, not gestures): light over the
           deep green tab bar and the sign-in screen, and matching the page everywhere else. */}
       <NavigationBar style={!signedIn || onTabs || p.mode === "dark" ? "dark" : "light"} />
+      <TourProvider enabled={signedIn}>
       <Stack
         screenOptions={{
           headerShown: false,
@@ -165,6 +167,7 @@ function Navigator() {
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
       </Stack>
+      </TourProvider>
       {signedIn && <LiveBanner />}
       <CelebrateHost />
       <ErrorPopup />

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Select } from "@/components/select";
 import { Switch } from "@/components/switch";
 import { siteThemeKey } from "@/components/theme-provider";
+import { useTour } from "@/components/tour/tour";
 import { TwoStepCard } from "@/components/two-step-card";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { courseBg, relativeTime } from "@/lib/format";
@@ -311,6 +312,23 @@ function SoundRow() {
 }
 
 /** "Seen" in one-to-one chats. Off hides it both ways, as in most chat apps. */
+/** Starts the guided tour again, from the beginning. */
+function TourCard() {
+  const tour = useTour();
+  return (
+    <section aria-labelledby="tour-h" className="glass flex flex-wrap items-center justify-between gap-3 rounded-card p-5">
+      <div>
+        <h2 id="tour-h" className="text-headline font-semibold">Guided tour</h2>
+        <p className="text-footnote text-ink-2">A step-by-step look at everything CampusVerse does for you.</p>
+      </div>
+      <button onClick={() => tour.start()} disabled={tour.running}
+        className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold disabled:opacity-60">
+        Take the tour again
+      </button>
+    </section>
+  );
+}
+
 function ReadReceiptsCard({ on }: { on: boolean }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -455,6 +473,7 @@ export default function ProfilePage() {
         </div>
       </header>
 
+      <TourCard />
       <NameCard me={me} />
       {me.guide_rename && <GuideNameCard me={me} />}
       <PasswordCard />
