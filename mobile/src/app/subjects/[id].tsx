@@ -1,13 +1,15 @@
-import { useLocalSearchParams } from "expo-router";
-import { Linking, ScrollView, View } from "react-native";
+import { useQueryClient } from "@tanstack/react-query";
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Alert, Linking, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tileLabel } from "@/components/conversations";
 import { DownloadRow } from "@/components/files";
 import { StackHeader } from "@/components/StackHeader";
-import { Avatar, Card, Divider, Failed, Pill, Press, Skeleton, T } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { Avatar, Button, Card, Divider, Failed, Pill, Press, Skeleton, T } from "@/components/ui";
+import { ApiError, apiFetch, errorDetail } from "@/lib/api";
 import { useRoster, useSectionReps } from "@/lib/coursework";
-import type { Person } from "@/lib/types";
+import type { Conversation, Person } from "@/lib/types";
 import { font, radius, useTheme } from "@/theme";
 
 /** A subject's teachers and students, its CR and GR, and the class list and marks for Excel. */
@@ -19,6 +21,12 @@ export default function RosterScreen() {
   const reps = useSectionReps(Number(id));
   const r = roster.data;
   const roleOf = (studentId: number) => reps.data?.find((x) => x.student_id === studentId)?.role;
+  const rank = (studentId: number) => {
+    const role = roleOf(studentId);
+    return role === "cr" ? 0 : role === "gr" ? 1 : 2;
+  };
+  // The CR and GR first, then everyone else in the order the roster gives.
+  const students = r ? [...r.students].sort((a, b) => rank(a.id) - rank(b.id)) : [];
   const notYours = roster.error instanceof ApiError && [403, 404].includes(roster.error.status);
 
   return (
@@ -71,6 +79,33 @@ export default function RosterScreen() {
             ))}
           </Card>
 
+          {reps.isSuccess ? (
+            <Card style={{ gap: 4 }}>
+              <T variant="headline" style={{ marginBottom: 4 }}>
+                Class representatives
+              </T>
+              {(["cr", "gr"] as const).map((role, i) => {
+                const rep = reps.data.find((x) => x.role === role);
+                const person = rep ? r.students.find((s) => s.id === rep.student_id) : undefined;
+                return (
+                  <View key={role}>
+                    {i > 0 && <Divider inset={52} />}
+                    {person ? (
+                      <PersonRow person={person} badge={role.toUpperCase()} chat />
+                    ) : (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
+                        <Pill label={role.toUpperCase()} tone="neutral" />
+                        <T variant="body" tone="ink2">
+                          Not chosen yet
+                        </T>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </Card>
+          ) : null}
+
           <Card style={{ gap: 4 }}>
             <T variant="headline">
               Students{" "}
@@ -78,22 +113,15 @@ export default function RosterScreen() {
                 {r.students.length}
               </T>
             </T>
-            {reps.isSuccess ? (
-              <T variant="callout" tone="ink2" style={{ marginBottom: 4 }}>
-                {(["cr", "gr"] as const)
-                  .map((role) => `${role.toUpperCase()}: ${reps.data.find((x) => x.role === role)?.name ?? "not chosen yet"}`)
-                  .join(" · ")}
-              </T>
-            ) : null}
             {r.students.length === 0 ? (
               <T variant="body" tone="ink2">
                 No students enrolled yet.
               </T>
             ) : (
-              r.students.map((s, i) => (
+              students.map((s, i) => (
                 <View key={s.id}>
                   {i > 0 && <Divider inset={52} />}
-                  <PersonRow person={s} badge={roleOf(s.id)?.toUpperCase()} />
+                  <PersonRow person={s} badge={roleOf(s.id)?.toUpperCase()} chat={!!roleOf(s.id)} />
                 </View>
               ))
             )}
@@ -107,14 +135,45 @@ export default function RosterScreen() {
   );
 }
 
-function PersonRow({ person, badge }: { person: Person; badge?: string }) {
+/** Opens (or starts) a one-to-one chat with someone in the class. */
+function ChatButton({ person }: { person: Person }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  async function open() {
+    setBusy(true);
+    try {
+      const conv = await apiFetch<Conversation>("/api/chat/direct", {
+        method: "POST",
+        body: JSON.stringify({ user_id: person.id }),
+      });
+      qc.invalidateQueries({ queryKey: ["chat"] });
+      router.push({ pathname: "/chat/[id]", params: { id: String(conv.id) } });
+    } catch (err) {
+      Alert.alert("Couldn't open the chat", errorDetail(err, "Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Button label="Chat" icon="chat" busy={busy} style={{ minHeight: 36, paddingHorizontal: 14 }} onPress={open} />;
+}
+
+function PersonRow({ person, badge, chat }: { person: Person; badge?: string; chat?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <PersonLink person={person} badge={badge} />
+      {chat ? <ChatButton person={person} /> : null}
+    </View>
+  );
+}
+
+function PersonLink({ person, badge }: { person: Person; badge?: string }) {
   return (
     <Press
       accessibilityRole="link"
       accessibilityLabel={`${person.name}${badge ? `, ${badge}` : ""}. Email ${person.email}`}
       onPress={() => Linking.openURL(`mailto:${person.email}`)}
       scaleTo={0.99}
-      style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 4 }}
+      style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 4 }}
     >
       <Avatar text={person.initials} size={40} />
       <View style={{ flex: 1 }}>
