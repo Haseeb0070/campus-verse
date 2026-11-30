@@ -47,8 +47,8 @@ function find(target: string | undefined): { el: Element | null; viaMore: boolea
 
 export function TourProvider({ children }: { children: React.ReactNode }) {
   const me = useMe().data;
-  const reps = useRepsMine(me?.kind === "student").data;
-  const isRep = Object.keys(reps?.sections ?? {}).length > 0;
+  const repsQuery = useRepsMine(me?.kind === "student");
+  const isRep = Object.keys(repsQuery.data?.sections ?? {}).length > 0;
   const queryClient = useQueryClient();
   const [run, setRun] = useState<{ keys: TourKey[]; steps: Step[] } | null>(null);
   const autoTried = useRef(false);
@@ -60,15 +60,21 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
     if (tours.length) setRun({ keys: tours.map((t) => t.key), steps: stepsOf(tours) });
   }, [mine]);
 
-  // The first time: the tours this person hasn't finished or skipped, once their roles are known.
+  const startRef = useRef(start);
   useEffect(() => {
-    if (autoTried.current || !me || (me.kind === "student" && reps === undefined)) return;
+    startRef.current = start;
+  }, [start]);
+
+  // The first time: the tours this person hasn't finished or skipped, once their roles are known.
+  // The timer isn't cancelled when the account data refreshes a moment later (that used to stop
+  // the tour from starting), and a failed CR/GR check doesn't hold it up.
+  const repsLoading = me?.kind === "student" && repsQuery.isLoading;
+  useEffect(() => {
+    if (autoTried.current || !me || repsLoading) return;
     autoTried.current = true;
     const unseen = mine.filter((t) => !(me.tours_seen ?? []).includes(t.key)).map((t) => t.key);
-    if (!unseen.length) return;
-    const t = setTimeout(() => start(unseen), 900); // let the first page settle
-    return () => clearTimeout(t);
-  }, [me, reps, mine, start]);
+    if (unseen.length) setTimeout(() => startRef.current(unseen), 900); // let the first page settle
+  }, [me, repsLoading, mine]);
 
   const finish = useCallback(async (keys: TourKey[]) => {
     setRun(null);
