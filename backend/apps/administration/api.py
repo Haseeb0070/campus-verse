@@ -105,6 +105,12 @@ class ImportOut(Schema):
     result: dict
     rows: list[dict] | None = None
     not_in_file: list[str] | None = None
+    missing: list[dict] | None = None
+    options: dict | None = None
+
+
+class ResolveIn(Schema):
+    choices: dict[str, dict]
 
 
 class SourceOut(Schema):
@@ -210,7 +216,45 @@ def _run_out(run: ImportRun, *, detail: bool) -> dict:
         "result": run.result,
         "rows": run.plan.get("rows") if detail else None,
         "not_in_file": run.plan.get("not_in_file") if detail else None,
+        "missing": run.plan.get("missing") if detail else None,
+        "options": _missing_options(run) if detail else None,
     }
+
+
+def _missing_options(run: ImportRun) -> dict | None:
+    """What the preview's pickers offer for missing items: existing sections, courses, teachers
+    to match to, and departments for new courses. Only while the run waits for review."""
+    from apps.academic.models import Cohort, Course
+
+    missing = run.plan.get("missing") or []
+    if run.status != ImportRun.Status.PREVIEW or not missing:
+        return None
+    types = {m["type"] for m in missing}
+    inst = run.institution_id
+    out: dict = {"sections": [], "courses": [], "teachers": [], "departments": []}
+    if "section" in types:
+        out["sections"] = [
+            {"id": c.pk, "label": c.code, "detail": c.label if c.label != c.code else ""}
+            for c in Cohort.objects.filter(institution_id=inst, status=Cohort.Status.ACTIVE)
+            .select_related("program").order_by("code")
+        ]
+    if "course" in types:
+        out["courses"] = [
+            {"id": c.pk, "label": c.code, "detail": c.title}
+            for c in Course.objects.filter(institution_id=inst, is_active=True).order_by("code")
+        ]
+        out["departments"] = [
+            {"id": d.pk, "label": d.name, "detail": d.code}
+            for d in Department.objects.filter(institution_id=inst).order_by("name")
+        ]
+    if "teacher" in types:
+        out["teachers"] = [
+            {"id": u.pk, "label": u.get_full_name() or u.email, "detail": u.email}
+            for u in User.objects.filter(institution_id=inst, is_active=True,
+                                         kind__in=[User.Kind.TEACHER, User.Kind.STAFF])
+            .order_by("first_name", "last_name")
+        ]
+    return out
 
 
 def _call(fn):
@@ -387,6 +431,18 @@ def template(request):
     return _template(ImportRun.Kind.TIMETABLE)
 
 
+@router.get("/imports/timetable/template.xlsx", auth=None, include_in_schema=False)
+def timetable_template_xlsx(request):
+    from .timetable_file import template_xlsx
+
+    response = HttpResponse(
+        template_xlsx(),
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = 'attachment; filename="timetable-template.xlsx"'
+    return response
+
+
 @router.get("/imports/{kind}/template.csv", auth=None, include_in_schema=False)
 def kind_template(request, kind: str):
     if kind not in ImportRun.Kind.values:
@@ -436,6 +492,16 @@ def apply_import(request, run_id: int):
     _admin(request)
     run = _run(request, run_id)
     return _call(lambda: Status(200, _run_out(imports.apply(request.user, run), detail=True)))
+
+
+@router.post("/imports/{run_id}/resolve", response={200: ImportOut, 403: ErrorOut, 422: ErrorOut})
+def resolve_import(request, run_id: int, payload: ResolveIn):
+    """Choose what to do with the sections, courses and teachers a timetable names that
+    CampusVerse doesn't have: create, match to an existing one, or skip."""
+    _admin(request)
+    run = _run(request, run_id)
+    return _call(lambda: Status(200, _run_out(imports.resolve(request.user, run, payload.choices),
+                                              detail=True)))
 
 
 @router.post("/imports/{run_id}/discard", response={200: ImportOut, 403: ErrorOut, 422: ErrorOut})

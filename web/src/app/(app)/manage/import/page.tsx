@@ -18,6 +18,7 @@ import {
 } from "@/lib/manage";
 import { useMe } from "@/lib/queries";
 import { PageTitle } from "@/components/page-title";
+import { MissingPanel, TimetableFormatGuide } from "@/components/manage/timetable-import";
 
 const statusChip: Record<ImportRow["status"], { label: string; cls: string }> = {
   new: { label: "New", cls: "bg-success/15 text-ink" },
@@ -30,7 +31,7 @@ const statusChip: Record<ImportRow["status"], { label: string; cls: string }> = 
 const KINDS: Record<ImportKind, { label: string; about: string; missing: string; item: string }> = {
   timetable: {
     label: "Timetable",
-    about: "Weekly classes for the current term. The file is the whole timetable of every subject in it: a class at a new day, time or room is updated, and a subject's classes left out of the file are removed. Subjects not in the file stay as they are.",
+    about: "Weekly classes for the current term, one row per class. The file is the whole timetable of every subject in it: a class at a new day, time or room is updated, and a subject's classes left out of the file are removed. Subjects not in the file stay as they are.",
     missing: "classes of subjects not in this file (kept as they are)",
     item: "Subject",
   },
@@ -139,14 +140,22 @@ export default function ImportPage() {
           <input key={fileKey} type="file" accept=".csv,.xlsx,text/csv"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)} aria-label={`${KINDS[kind].label} file`}
             className="min-w-0 flex-1 text-body file:mr-3 file:h-10 file:rounded-full file:border-0 file:bg-fill-strong file:px-4 file:font-semibold" />
-          <a href={`/api/manage/imports/${kind}/template.csv`} className="text-footnote font-semibold text-accent-ink">
-            Download template
-          </a>
+          {kind === "timetable" ? (
+            <span className="flex items-center gap-3 text-footnote font-semibold">
+              <a href="/api/manage/imports/timetable/template.xlsx" className="text-accent-ink">Excel template</a>
+              <a href="/api/manage/imports/timetable/template.csv" className="text-ink-2">CSV</a>
+            </span>
+          ) : (
+            <a href={`/api/manage/imports/${kind}/template.csv`} className="text-footnote font-semibold text-accent-ink">
+              Download template
+            </a>
+          )}
           <button type="submit" disabled={busy !== null}
             className="press h-11 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60">
             {busy === "upload" ? "Checking…" : "Preview import"}
           </button>
         </div>
+        {kind === "timetable" && <TimetableFormatGuide />}
         {error && <p role="alert" className="rounded-row bg-danger/10 px-4 py-3 text-footnote font-medium text-danger-ink">{error}</p>}
       </form>
 
@@ -195,6 +204,7 @@ function RunView({ run, tz, busy, onAct }: {
     ? `Apply ${changes} ${changes === 1 ? "change" : "changes"}`
     : `Confirm ${s.unchanged ?? 0} unchanged ${s.unchanged === 1 ? "row" : "rows"}`;
   const nothing = changes + (s.unchanged ?? 0) === 0;
+  const waiting = s.unresolved ?? 0;
   const rows = (run.rows ?? []).filter((r) =>
     filter === "all" ? true : filter === "problems" ? r.status === "error" || r.clash : r.status === "new" || r.status === "update" || r.status === "remove",
   );
@@ -234,6 +244,8 @@ function RunView({ run, tz, busy, onAct }: {
         ))}
       </div>
 
+      {run.kind === "timetable" && <MissingPanel run={run} />}
+
       <div className="glass rounded-card p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3 px-1">
           <h3 className="text-headline font-semibold">Rows</h3>
@@ -252,15 +264,18 @@ function RunView({ run, tz, busy, onAct }: {
             <table className="w-full min-w-[640px] text-left text-footnote">
               <thead className="text-caption text-ink-2">
                 <tr>
-                  {["Line", "Status", KINDS[run.kind].item, "Details"].map((h) => (
+                  {["Row", "Status", KINDS[run.kind].item, "Details"].map((h) => (
                     <th key={h} scope="col" className="px-2 py-2 font-semibold">{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.line > 0 ? r.line : `remove-${r.meeting_id}`} className={`border-t border-divider ${r.status === "error" ? "bg-danger/5" : ""}`}>
-                    <td className="px-2 py-2.5 text-ink-3 tabular-nums">{r.line > 0 ? r.line : "–"}</td>
+                {rows.map((r, i) => (
+                  <tr key={r.line > 0 ? `${r.sheet ?? ""}-${r.line}-${r.day ?? ""}-${i}` : `remove-${r.meeting_id}`} className={`border-t border-divider ${r.status === "error" ? "bg-danger/5" : ""}`}>
+                    <td className="px-2 py-2.5 text-ink-3 tabular-nums">
+                      {r.line > 0 ? r.line : "–"}
+                      {r.sheet && <span className="block text-caption">{r.sheet}</span>}
+                    </td>
                     <td className="px-2 py-2.5">
                       <span className={`rounded-full px-2 py-0.5 font-semibold ${statusChip[r.status].cls}`}>{statusChip[r.status].label}</span>
                     </td>
@@ -300,6 +315,11 @@ function RunView({ run, tz, busy, onAct }: {
       {run.status === "preview" && (
         <div className="glass flex flex-wrap items-center justify-between gap-4 rounded-card p-5">
           <p className="text-body">
+            {waiting > 0 && (
+              <span className="mb-1 block font-semibold text-warning-ink">
+                {waiting} missing {waiting === 1 ? "item needs" : "items need"} a choice before this can be applied.
+              </span>
+            )}
             <span className="font-semibold">
               {action}
               {s.error ? ` and skip ${s.error} ${s.error === 1 ? "row" : "rows"} with errors` : ""}.
@@ -312,12 +332,12 @@ function RunView({ run, tz, busy, onAct }: {
             <button onClick={() => onAct("discard")} disabled={busy !== null}
               className="press h-11 rounded-full bg-fill-strong px-5 text-body font-semibold">Discard</button>
             {confirm ? (
-              <button onClick={() => onAct("apply")} disabled={busy !== null || nothing}
+              <button onClick={() => onAct("apply")} disabled={busy !== null || nothing || waiting > 0}
                 className="press h-11 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60">
                 {busy === "apply" ? "Applying…" : "Yes, apply now"}
               </button>
             ) : (
-              <button onClick={() => setConfirm(true)} disabled={nothing}
+              <button onClick={() => setConfirm(true)} disabled={nothing || waiting > 0}
                 className="press h-11 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60">
                 {action}
               </button>

@@ -69,6 +69,10 @@ class ImportRun(InstitutionScopedModel):
         "academic.AcademicTerm", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     plan = models.JSONField(default=dict, help_text="Rows, statuses and summary from the dry run")
+    resolutions = models.JSONField(
+        default=dict, blank=True,
+        help_text="The admin's choices for missing items (create, match or skip), by item key",
+    )
     plan_signature = models.CharField(max_length=64)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"

@@ -148,7 +148,7 @@ def test_preview_classifies_every_row_and_changes_nothing(campus, rooms):
         "CS-301,3B,Thu,10:30,11:50,B-210,lecture,in_person",   # update: room
         "CS-301,3C,Tue,14:30,15:50,B-204,lab,",                # update: 3C's Monday class moved
         "CS-301,3C,Tue,15:00,16:00,B-204,,",                   # new, clashes with the row above
-        "CS-301,9Z,Mon,09:00,10:00,B-204,,",                   # error: no such section
+        "CS-301,3B,Xyz,09:00,10:00,B-204,,",                   # error: not a day
         "CS-301,3B,Wed,25:00,26:00,B-204,,",                   # error: bad time
         "CS-301,3B,Fri,09:00,10:00,Z-999,,",                   # new: a room to add
         "CS-301,3B,Thu,10:30,11:50,B-210,,",                   # error: duplicate of line 2
@@ -162,8 +162,8 @@ def test_preview_classifies_every_row_and_changes_nothing(campus, rooms):
                                   "end": ["10:20", "15:50"], "kind": ["lecture", "lab"]}
     assert rows[5]["new_room"] == "Z-999" and "(new room)" in rows[5]["detail"]
     assert rows[0]["changes"] == {"room": ["B-204", "B-210"]}
-    assert "no subject CS-301 · 9Z" in rows[3]["message"]
-    assert "Same class as line 2" in rows[6]["message"]
+    assert "isn't a day" in rows[3]["message"]
+    assert "Same class as Line 2" in rows[6]["message"]
     assert rows[1]["clash"] and rows[2]["clash"]
     assert rows[7]["mode"] == "online"
     # 3B has an error row, so its classes missing from the file are kept, not removed.
@@ -173,13 +173,14 @@ def test_preview_classifies_every_row_and_changes_nothing(campus, rooms):
 
 def test_apply_writes_only_valid_rows_and_is_audited(campus, rooms):
     run = imports.preview(campus.admin, csv_file(
-        "CS-301,3B,Thu,10:30,11:50,B-204,,", "CS-301,9Z,Mon,09:00,10:00,B-204,,",
+        "CS-301,3B,Thu,10:30,11:50,B-204,,", "CS-301,3B,Mon,9:00,8:00,B-204,,",
     ))
     imports.apply(campus.admin, run)
     run.refresh_from_db()
     assert (run.status, run.result) == (
         "applied", {"created": 1, "updated": 0, "removed": 0, "confirmed": 0, "skipped": 1,
-                    "rooms_added": 0})
+                    "rooms_added": 0, "subjects_added": 0, "teachers_assigned": 0,
+                    "sections_created": 0, "courses_created": 0, "teachers_invited": 0})
     assert ClassMeeting.objects.count() == 1
     with pytest.raises(Exception, match="already applied"):
         imports.apply(campus.admin, run)

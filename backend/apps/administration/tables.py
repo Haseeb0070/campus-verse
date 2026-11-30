@@ -53,6 +53,31 @@ def _from_xlsx(raw: bytes) -> list[list[str]]:
         book.close()
 
 
+def read_sheets(raw: bytes) -> list[tuple[str, list[list[str]]]]:
+    """Every sheet of an Excel file: (sheet name, rows of text)."""
+    from openpyxl import load_workbook
+    from openpyxl.utils.exceptions import InvalidFileException
+
+    try:
+        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    except (InvalidFileException, zipfile.BadZipFile, KeyError, OSError):
+        raise ValidationError("That Excel file couldn't be read. Save it as .xlsx and try again.") \
+            from None
+    try:
+        sheets, total = [], 0
+        for sheet in book.worksheets:
+            rows = []
+            for row in sheet.iter_rows(values_only=True):
+                rows.append([_cell(v) for v in row])
+                total += 1
+                if total > MAX_ROWS * 2:
+                    raise ValidationError(f"Import up to {MAX_ROWS} rows at a time.")
+            sheets.append((sheet.title, rows))
+        return sheets
+    finally:
+        book.close()
+
+
 def finish_plan(rows: list[dict], not_in_file: list[str], extra: dict | None = None) -> dict:
     statuses = ("new", "update", "unchanged", "remove", "error")
     counts = {s: sum(1 for r in rows if r["status"] == s) for s in statuses}

@@ -46,6 +46,37 @@ export interface ImportRow {
   clash: string;
   /** Timetable rows: the class it updates or removes. */
   meeting_id?: number | null;
+  /** Timetable rows: the sheet of an Excel file with several (blank for CSV). */
+  sheet?: string;
+  day?: string;
+  needs?: string[];
+}
+
+/** Something a timetable names that CampusVerse doesn't have yet, and what to do about it. */
+export interface MissingItem {
+  key: string;
+  type: "section" | "course" | "teacher";
+  rows: number;
+  choice: "create" | "match" | "skip" | "invite";
+  match_id: number | null;
+  problem: string;
+  resolved: boolean;
+  /** The choice is a best guess (a teacher whose name fits only one person). */
+  guessed: boolean;
+  code?: string;
+  title?: string;
+  department_id?: number | null;
+  name?: string;
+  email?: string;
+  first_name?: string;
+  last_name?: string;
+  suggest?: number[];
+}
+
+export interface PickOption {
+  id: number;
+  label: string;
+  detail: string;
 }
 
 export type ImportKind = "timetable" | "people" | "enrollment";
@@ -70,10 +101,22 @@ export interface ImportRun {
     error?: number;
     clash?: number;
     not_in_file?: number;
+    subjects_added?: number;
+    teachers_assigned?: number;
+    missing?: number;
+    unresolved?: number;
+    to_create?: number;
   };
   result: Record<string, number>;
   rows: ImportRow[] | null;
   not_in_file: string[] | null;
+  missing: MissingItem[] | null;
+  options: {
+    sections: PickOption[];
+    courses: PickOption[];
+    teachers: PickOption[];
+    departments: PickOption[];
+  } | null;
 }
 
 export interface SyncSource {

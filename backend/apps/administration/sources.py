@@ -123,6 +123,9 @@ def _suspicious(run: ImportRun) -> str:
         return f"{s['error']} rows have problems."
     if s["new"] + s["update"] > max(25, rows // 2):
         return f"{s['new'] + s['update']} changes is more than usual."
+    if s.get("to_create") or s.get("unresolved"):
+        return ("The export names sections, courses or teachers that aren't in CampusVerse "
+                "yet. Check what will be created.")
     if s["not_in_file"] > max(5, rows // 5):
         return f"{s['not_in_file']} existing records are missing from the export."
     return ""

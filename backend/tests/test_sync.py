@@ -70,8 +70,8 @@ def test_excel_timetables_and_where_classes_came_from(campus, room):
 def test_broken_excel_files_are_explained(campus):
     with pytest.raises(ValidationError, match="couldn't be read|isn't a real"):
         imports.preview(campus.admin, SimpleUploadedFile("t.xlsx", b"PK\x03\x04 not really"))
-    with pytest.raises(ValidationError, match="missing these columns: room"):
-        imports.preview(campus.admin, xlsx("t.xlsx", [["course_code", "section", "day",
+    with pytest.raises(ValidationError, match="missing these columns: Day"):
+        imports.preview(campus.admin, xlsx("t.xlsx", [["course_code", "section",
                                                        "start", "end"], ["CS-301"]]))
     assert not ImportRun.objects.exists()
 
@@ -210,7 +210,7 @@ def test_clean_scheduled_runs_apply_themselves(campus, room, monkeypatch):
 
 def test_runs_with_problems_wait_for_a_person(campus, room, monkeypatch):
     src = source(campus)
-    serve(monkeypatch, "CS-301,3B,Thu,10:30,11:50,B-204", "CS-301,9Z,Mon,09:00,10:00,B-204")
+    serve(monkeypatch, "CS-301,3B,Thu,10:30,11:50,B-204", "CS-301,3B,Mon,25:00,26:00,B-204")
     run = sources.run_source(src)
     assert run.status == "preview" and "problems" in run.held_reason
     assert notes(campus.admin) == ["Sync needs review: Registrar timetable"]
