@@ -137,12 +137,16 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
       if (++tries < 40) frame = window.setTimeout(loop, 100);
     };
     loop();
+    // A tap can open something (the More menu on a phone): look again just after it.
+    const afterTap = () => window.setTimeout(measure, 60);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
+    document.addEventListener("click", afterTap, true);
     return () => {
       window.clearTimeout(frame);
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
+      document.removeEventListener("click", afterTap, true);
     };
   }, [step, pathname]);
 
@@ -155,7 +159,7 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
     const onClick = () => window.setTimeout(next, 350);
     el.addEventListener("click", onClick);
     return () => el.removeEventListener("click", onClick);
-  }, [step, rect === null, next]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, viaMore, rect === null, next]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keys: Esc skips, arrows step. Focus stays in the bubble for screen readers.
   useEffect(() => {
@@ -169,8 +173,10 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [i, next, go, onDone]);
 
+  // Whole pixels, so the four dim pieces meet without hairline seams.
   const hole = rect && {
-    x: rect.left - PAD, y: rect.top - PAD, w: rect.width + PAD * 2, h: rect.height + PAD * 2,
+    x: Math.round(rect.left - PAD), y: Math.round(rect.top - PAD),
+    w: Math.round(rect.width + PAD * 2), h: Math.round(rect.height + PAD * 2),
   };
   const width = Math.min(BUBBLE, view.w - 32);
   // Beside the target if there's room (a sidebar item), else below or above it, else centred.
@@ -185,7 +191,7 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
     }
   }
   const text = viaMore ? `${step.text} On a phone it's under More.` : step.text;
-  const dim = "fixed z-[60] bg-[rgb(10_20_40/0.55)] transition-all duration-300 ease-out motion-reduce:transition-none";
+  const dim = "fixed z-[60] bg-[rgb(8_16_32/0.62)] transition-all duration-300 ease-out motion-reduce:transition-none";
 
   return (
     <div aria-live="polite">
