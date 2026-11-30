@@ -121,7 +121,7 @@ export default function SectionPage() {
                     <span className="block truncate text-body font-semibold">{t.name}</span>
                     <span className="block truncate text-footnote text-ink-2">{t.email} · {t.role === "lead" ? "Lead" : "Assistant"}</span>
                   </span>
-                  <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-danger-ink hover:bg-danger/10"
+                  <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-danger-ink hover:bg-danger/10 inline-flex items-center justify-center max-sm:min-h-11"
                     onClick={() => call("DELETE", `/teachers/${t.id}`)}>
                     Remove
                   </button>
@@ -154,7 +154,7 @@ export default function SectionPage() {
                   <span className={`rounded-full px-2 py-0.5 text-caption font-semibold ${statusChip[st.status]}`}>
                     {st.status === "active" ? "Enrolled" : st.status === "dropped" ? "Dropped" : "Completed"}
                   </span>
-                  <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill"
+                  <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
                     onClick={() => call("PATCH", `/students/${st.id}`, { status: st.status === "active" ? "dropped" : "active" })}>
                     {st.status === "active" ? "Drop" : "Re-enroll"}
                   </button>

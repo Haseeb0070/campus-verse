@@ -212,9 +212,9 @@ export default function EventPage() {
                   </label>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setMoving(false)}
-                      className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">Back</button>
+                      className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">Back</button>
                     <button type="submit" disabled={busy || !moveTo}
-                      className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60">
+                      className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
                       {busy ? "Moving…" : "Move it"}
                     </button>
                   </div>
@@ -230,9 +230,9 @@ export default function EventPage() {
                   </label>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setCancelling(false)}
-                      className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">Keep it</button>
+                      className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">Keep it</button>
                     <button type="submit" disabled={busy}
-                      className="press h-10 rounded-full bg-danger px-4 text-footnote font-semibold text-white disabled:opacity-60">
+                      className="press h-10 rounded-full bg-danger px-4 text-footnote font-semibold text-white disabled:opacity-60 max-sm:h-11">
                       Cancel the event
                     </button>
                   </div>
@@ -241,15 +241,15 @@ export default function EventPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="mr-auto text-footnote text-ink-2">You organise this event.</span>
                   <Link href={`/calendar/${id}/edit`}
-                    className="press inline-flex h-10 items-center rounded-full bg-fill-strong px-4 text-footnote font-semibold">
+                    className="press inline-flex h-10 items-center rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">
                     Edit
                   </Link>
                   <button onClick={() => { setMoveTo(toLocalInput(new Date(e.starts_at))); setMoveWhy(""); setMoving(true); }}
-                    className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">
+                    className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">
                     {e.category === "exam" ? "Move exam" : "Move to another date"}
                   </button>
                   <button onClick={() => setCancelling(true)}
-                    className="press h-10 rounded-full px-4 text-footnote font-semibold text-danger-ink hover:bg-danger/10">
+                    className="press h-10 rounded-full px-4 text-footnote font-semibold text-danger-ink hover:bg-danger/10 max-sm:h-11">
                     Cancel event
                   </button>
                 </div>

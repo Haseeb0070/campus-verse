@@ -16,7 +16,7 @@ function FileLink({ file }: { file: StoredFileInfo }) {
   return (
     <a
       href={`/api/assignments/files/${file.id}`}
-      className="press inline-flex max-w-full items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold"
+      className="press inline-flex max-w-full items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold max-sm:min-h-11"
     >
       <PaperclipIcon className="size-4 shrink-0" />
       <span className="truncate">{file.name}</span>
@@ -81,7 +81,7 @@ export default function AssignmentPage() {
             </span>
           </header>
 
-          <section aria-label="Details" className="glass grid gap-4 rounded-card p-5 sm:grid-cols-4">
+          <section aria-label="Details" className="glass grid grid-cols-1 gap-4 rounded-card p-5 sm:grid-cols-4">
             {[
               ["Due", formatDateTime(a.due_at, tz)],
               ["Points", String(a.max_points)],
@@ -286,10 +286,10 @@ function TeacherPanel({ a, tz }: { a: Assignment; tz?: string }) {
             <span className="text-ink-2">
               {ungraded > 0 ? `${ungraded} not graded yet. ` : ""}Students will see their marks.
             </span>
-            <button onClick={release} className="press rounded-full bg-accent px-3 py-1.5 text-on-accent">
+            <button onClick={release} className="press rounded-full bg-accent px-3 py-1.5 text-on-accent inline-flex items-center justify-center max-sm:min-h-11">
               Release
             </button>
-            <button onClick={() => setConfirmRelease(false)} className="rounded-full px-2 py-1.5">
+            <button onClick={() => setConfirmRelease(false)} className="rounded-full px-2 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
               Cancel
             </button>
           </span>
@@ -364,7 +364,7 @@ function GradeRow({ a, row, tz }: { a: Assignment; row: AssignmentRosterRow; tz?
           </span>
         )}
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
-          className="press rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold">
+          className="press rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold inline-flex items-center justify-center max-sm:min-h-11">
           {open ? "Close" : row.grade ? "Edit grade" : latest ? "Grade" : "Grade anyway"}
         </button>
       </div>
@@ -429,12 +429,12 @@ function ManageActions({ a }: { a: Assignment }) {
 
   return (
     <span className="flex flex-wrap items-center gap-2 text-footnote font-semibold">
-      <Link href={`/assignments/${a.id}/edit`} className="press rounded-full bg-fill-strong px-3 py-1.5">
+      <Link href={`/assignments/${a.id}/edit`} className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
         Edit
       </Link>
       {a.status === "draft" && (
         <button disabled={busy} onClick={() => act(`/api/assignments/${a.id}/publish`, "POST")}
-          className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60">
+          className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11">
           Publish
         </button>
       )}
@@ -443,13 +443,13 @@ function ManageActions({ a }: { a: Assignment }) {
           Delete it?
           <button disabled={busy}
             onClick={() => act(`/api/assignments/${a.id}`, "DELETE", () => router.push("/assignments"))}
-            className="press rounded-full bg-danger px-3 py-1 text-on-accent">
+            className="press rounded-full bg-danger px-3 py-1 text-on-accent inline-flex items-center justify-center max-sm:min-h-11">
             Delete
           </button>
           <button onClick={() => setConfirming(false)} className="px-2">Cancel</button>
         </span>
       ) : (
-        <button onClick={() => setConfirming(true)} className="press rounded-full px-3 py-1.5 text-danger-ink hover:bg-danger/10">
+        <button onClick={() => setConfirming(true)} className="press rounded-full px-3 py-1.5 text-danger-ink hover:bg-danger/10 inline-flex items-center justify-center max-sm:min-h-11">
           Delete
         </button>
       )}

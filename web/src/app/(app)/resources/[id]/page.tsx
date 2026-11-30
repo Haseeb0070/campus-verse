@@ -290,7 +290,7 @@ export default function ResourcePage() {
                       </span>
                     </span>
                     <a href={fileUrl(v.file.id)} aria-label={`Download version ${v.number}`}
-                      className="press shrink-0 rounded-full bg-fill-strong px-3.5 py-1.5 text-footnote font-semibold text-accent-ink">
+                      className="press shrink-0 rounded-full bg-fill-strong px-3.5 py-1.5 text-footnote font-semibold text-accent-ink inline-flex items-center justify-center max-sm:min-h-11">
                       Download
                     </a>
                   </li>

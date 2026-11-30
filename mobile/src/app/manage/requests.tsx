@@ -20,7 +20,7 @@ export default function RequestsScreen() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: p.bg }}>
-      <StackHeader title="Requests" subtitle="People asking to fix their records" />
+      <StackHeader title="Record fixes" subtitle="People asking to fix their records" />
       {loaded && !admin ? (
         <ManageNotAllowed />
       ) : (

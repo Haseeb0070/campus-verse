@@ -243,7 +243,11 @@ export type NotificationKind =
   | "moderation.action"
   | "resource.shared"
   | "account.correction"
-  | "event.update";
+  | "event.update"
+  | "class.rep"
+  | "class.reminder"
+  | "message.direct"
+  | "sync.update";
 
 export interface AppNotification {
   id: number;

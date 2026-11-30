@@ -207,7 +207,7 @@ export function ChangeClassDialog({
               type="button"
               onClick={undo}
               disabled={busy}
-              className="press rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold"
+              className="press rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold inline-flex items-center justify-center max-sm:min-h-11"
             >
               Undo change
             </button>
@@ -285,7 +285,7 @@ export function ChangeClassDialog({
                         setBusy(false);
                       }
                     }}
-                    className="press self-start rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold">
+                    className="press self-start rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold inline-flex items-center justify-center max-sm:min-h-11">
                     I&apos;m on time after all
                   </button>
                 )}

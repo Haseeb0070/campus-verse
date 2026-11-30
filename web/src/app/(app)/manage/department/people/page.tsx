@@ -52,7 +52,7 @@ export default function DepartmentPeoplePage() {
         <a
           href={`/api/manage/structure/department/people.csv${kind ? `?kind=${kind}` : ""}`}
           download
-          className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold"
+          className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11"
         >
           Download (Excel)
         </a>

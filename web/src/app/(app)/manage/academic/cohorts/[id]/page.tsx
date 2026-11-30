@@ -146,7 +146,7 @@ function CohortPage() {
 
           <section aria-labelledby="reps-h" className="glass flex flex-col gap-2 rounded-card p-5">
             <h2 id="reps-h" className="text-headline font-semibold">CR and GR <span className="font-normal text-ink-2">· {c.term ?? "no term"}</span></h2>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {(["cr", "gr"] as const).map((role) => {
                 const r = c.reps.find((x) => x.role === role);
                 return (
@@ -189,7 +189,7 @@ function CohortPage() {
               </form>
             )}
             {c.subject_list.length === 0 && <p className="text-body text-ink-2">No subjects for this section in {c.term ?? "this term"} yet.</p>}
-            <ul className="grid gap-2 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {c.subject_list.map((x) => (
                 <li key={x.id}>
                   <Link href={`/manage/academic/sections/${x.id}`}
@@ -231,8 +231,8 @@ function CohortPage() {
                   {moving.message} Move {moving.name} to {c.code}? They leave that section&apos;s subjects (and its CR/GR) and join this one&apos;s.
                 </p>
                 <span className="flex gap-2">
-                  <button className="press h-9 rounded-full px-3.5 text-footnote font-semibold hover:bg-fill-strong" onClick={() => setMoving(null)}>Cancel</button>
-                  <button className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent" disabled={busy}
+                  <button className="press h-9 rounded-full px-3.5 text-footnote font-semibold hover:bg-fill-strong max-sm:h-11" onClick={() => setMoving(null)}>Cancel</button>
+                  <button className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent max-sm:h-11" disabled={busy}
                     onClick={async () => (await call("POST", "/students", { user_ids: [moving.id], move: true })) && setMoving(null)}>
                     Move
                   </button>
@@ -256,7 +256,7 @@ function CohortPage() {
                       onChange={(role) => setRole(m.id, m.name, role)} />
                   )}
                   {c.can_manage && (
-                    <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-danger-ink hover:bg-danger/10"
+                    <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-danger-ink hover:bg-danger/10 inline-flex items-center justify-center max-sm:min-h-11"
                       onClick={() => call("DELETE", `/students/${m.id}`)}>
                       Remove
                     </button>
@@ -268,8 +268,8 @@ function CohortPage() {
                         {pending!.message} Make {pending!.name} the {pending!.role.toUpperCase()} instead? Both are told.
                       </p>
                       <span className="flex gap-2">
-                        <button className="press h-9 rounded-full px-3.5 text-footnote font-semibold hover:bg-fill-strong" onClick={() => setPending(null)}>Keep</button>
-                        <button className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent" disabled={busy}
+                        <button className="press h-9 rounded-full px-3.5 text-footnote font-semibold hover:bg-fill-strong max-sm:h-11" onClick={() => setPending(null)}>Keep</button>
+                        <button className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent max-sm:h-11" disabled={busy}
                           onClick={() => setRole(pending!.studentId, pending!.name, pending!.role, true)}>
                           Replace
                         </button>
@@ -287,7 +287,7 @@ function CohortPage() {
                     <li key={m.id} className="flex items-center gap-3 rounded-row p-2">
                       <span className="min-w-0 flex-1 truncate">{m.name} · {m.email}</span>
                       {c.can_manage && c.status === "active" && (
-                        <button className="rounded-full px-3 py-1.5 font-semibold text-accent-ink hover:bg-fill"
+                        <button className="rounded-full px-3 py-1.5 font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
                           onClick={() => call("POST", "/students", { user_ids: [m.id] })}>
                           Add back
                         </button>

@@ -257,7 +257,9 @@ export type NotificationKind =
   | "account.correction"
   | "event.update"
   | "class.rep"
-  | "class.reminder";
+  | "class.reminder"
+  | "message.direct"
+  | "sync.update";
 
 export interface AppNotification {
   id: number;

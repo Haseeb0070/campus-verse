@@ -195,7 +195,7 @@ export function MissingPanel({ run }: { run: ImportRun }) {
                       </label>
                     )}
                     {type === "course" && d.choice === "create" && (
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <label className="flex flex-col gap-1 text-caption font-semibold text-ink-2">
                           Department
                           <Select value={d.department_id ? String(d.department_id) : ""}
@@ -211,7 +211,7 @@ export function MissingPanel({ run }: { run: ImportRun }) {
                       </div>
                     )}
                     {type === "teacher" && d.choice === "invite" && (
-                      <div className="grid gap-2 sm:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         {(["email", "first_name", "last_name"] as const).map((f) => (
                           <label key={f} className="flex flex-col gap-1 text-caption font-semibold text-ink-2">
                             {f === "email" ? "Email" : f === "first_name" ? "First name" : "Last name"}
@@ -235,7 +235,7 @@ export function MissingPanel({ run }: { run: ImportRun }) {
           {error && <p role="alert" className="mr-auto text-footnote text-danger-ink">{error}</p>}
           {dirty && <span className="text-footnote text-ink-2">Save to update the preview.</span>}
           <button onClick={save} disabled={busy || !dirty}
-            className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-50">
+            className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-50 max-sm:h-11">
             {busy ? "Saving…" : "Save choices"}
           </button>
         </div>

@@ -88,7 +88,7 @@ export function NewMessageButton() {
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         onClick={() => !pop.justDismissed() && setOpen((o) => !o)}
-        className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent"
+        className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent max-sm:h-11"
       >
         New message
       </button>

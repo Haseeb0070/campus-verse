@@ -80,7 +80,7 @@ export default function TimetablePage() {
               options={[{ value: "all", label: "Every class" }, ...cohorts.map((c) => ({ value: c, label: c }))]} />
           )}
           <button onClick={() => { setEditing({ id: null, weekday: 0 }); setMessage(null); }}
-            className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent">
+            className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
             Add a class
           </button>
         </div>
@@ -101,7 +101,7 @@ export default function TimetablePage() {
       )}
 
       {data && data.subjects.length > 0 && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {days.map((d) => (
             <section key={d.name} aria-labelledby={`day-${d.i}`} className="glass flex flex-col gap-1 rounded-card p-3">
               <div className="flex items-center justify-between px-2 pt-1 pb-1">
@@ -109,7 +109,7 @@ export default function TimetablePage() {
                   {d.name} <span className="text-ink-3">{d.classes.length || ""}</span>
                 </h2>
                 <button onClick={() => { setEditing({ id: null, weekday: d.i }); setMessage(null); }}
-                  className="press h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold"
+                  className="press h-11 sm:h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold"
                   aria-label={`Add a class on ${d.name}`}>
                   Add
                 </button>
@@ -174,20 +174,20 @@ function ClassItem({ c, onEdit, onRemoved }: { c: WeeklyClass; onEdit: () => voi
         <span className="flex items-center gap-2">
           <span className="text-footnote text-ink-2">Remove from every week?</span>
           <button onClick={remove} disabled={busy}
-            className="press h-8 rounded-full bg-danger px-3 text-footnote font-semibold text-white disabled:opacity-60">
+            className="press h-11 sm:h-8 rounded-full bg-danger px-3 text-footnote font-semibold text-white disabled:opacity-60">
             {busy ? "Removing…" : "Remove"}
           </button>
-          <button onClick={() => setConfirm(false)} className="press h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold">
+          <button onClick={() => setConfirm(false)} className="press h-11 sm:h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold">
             Keep
           </button>
         </span>
       ) : (
         <span className="flex gap-1.5">
-          <button onClick={onEdit} className="press h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold"
+          <button onClick={onEdit} className="press h-11 sm:h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold"
             aria-label={`Edit ${c.course_code} ${DAYS[c.weekday]} ${hhmm(c.starts_at)}`}>
             Edit
           </button>
-          <button onClick={() => setConfirm(true)} className="press h-8 rounded-full px-3 text-footnote font-semibold text-danger-ink"
+          <button onClick={() => setConfirm(true)} className="press h-11 sm:h-8 rounded-full px-3 text-footnote font-semibold text-danger-ink"
             aria-label={`Remove ${c.course_code} ${DAYS[c.weekday]} ${hhmm(c.starts_at)}`}>
             Remove
           </button>
@@ -245,7 +245,7 @@ function ClassEditor({ data, existing, weekday = 0, onDone }: {
     <form onSubmit={(e) => { e.preventDefault(); save(); }} noValidate
       className="arrive my-1 flex flex-col gap-3 rounded-row bg-fill p-3" aria-label={existing ? "Edit class" : "Add a class"}>
       <p className="text-headline font-semibold">{existing ? `Edit ${existing.course_code}` : "Add a class"}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className={`${label} sm:col-span-2`}>
           Subject
           <Select value={d.section_id} onChange={(v) => set("section_id", v)} label="Subject" className={field}
@@ -303,17 +303,17 @@ function ClassEditor({ data, existing, weekday = 0, onDone }: {
       )}
       {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={() => onDone()} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">
+        <button type="button" onClick={() => onDone()} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">
           Cancel
         </button>
         {conflicts.length > 0 ? (
           <button type="button" onClick={() => save(true)} disabled={busy}
-            className="press h-10 rounded-full bg-warning px-4 text-footnote font-semibold text-ink disabled:opacity-60">
+            className="press h-10 rounded-full bg-warning px-4 text-footnote font-semibold text-ink disabled:opacity-60 max-sm:h-11">
             {busy ? "Saving…" : "Save anyway"}
           </button>
         ) : (
           <button type="submit" disabled={busy}
-            className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60">
+            className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
             {busy ? "Saving…" : existing ? "Save changes" : "Add class"}
           </button>
         )}

@@ -102,7 +102,7 @@ function ClassToday() {
   const teaching = assignments.data?.some((a) => a.can_manage);
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 min-[1800px]:max-w-[1440px]">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <h1 className="flex items-center gap-3 text-large-title font-bold">
@@ -132,7 +132,7 @@ function ClassToday() {
         {unreadNotes > 0 && (
           <Link
             href="/notifications"
-            className="press inline-flex h-10 items-center gap-2 rounded-full bg-fill px-4 text-footnote font-semibold hover:bg-fill-strong"
+            className="press inline-flex h-10 items-center gap-2 rounded-full bg-fill px-4 text-footnote font-semibold hover:bg-fill-strong max-sm:h-11"
           >
             <BellIcon className="size-4" />
             {unreadNotes} new {unreadNotes === 1 ? "notification" : "notifications"}
@@ -210,14 +210,14 @@ function ClassToday() {
                   href={upNext.online_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="press inline-flex h-10 items-center gap-2 rounded-control bg-white px-4 text-footnote font-semibold text-hero-ink"
+                  className="press inline-flex h-10 items-center gap-2 rounded-control bg-white px-4 text-footnote font-semibold text-hero-ink max-sm:h-11"
                 >
                   <VideoIcon className="size-4" /> Join class
                 </a>
               )}
               <Link
                 href={sectionChat ? `/chat/${sectionChat.id}` : "/chat"}
-                className="press inline-flex h-10 items-center gap-2 rounded-control bg-white px-4 text-footnote font-semibold text-hero-ink"
+                className="press inline-flex h-10 items-center gap-2 rounded-control bg-white px-4 text-footnote font-semibold text-hero-ink max-sm:h-11"
               >
                 <ChatIcon className="size-4" /> Subject chat
                 {sectionChat && sectionChat.unread > 0 && (
@@ -232,7 +232,7 @@ function ClassToday() {
                 <button
                   type="button"
                   onClick={() => setManaging(upNext)}
-                  className="press inline-flex h-10 items-center gap-2 rounded-control border border-white/25 bg-white/10 px-4 text-footnote font-semibold hover:bg-white/16"
+                  className="press inline-flex h-10 items-center gap-2 rounded-control border border-white/25 bg-white/10 px-4 text-footnote font-semibold hover:bg-white/16 max-sm:h-11"
                 >
                   <CalendarIcon className="size-4" /> {upNext.can_manage ? "Change" : "Cancel or shift"}
                 </button>
@@ -375,7 +375,7 @@ function Card({
           <p className="text-body text-ink-2">Couldn&apos;t load this. Check your connection.</p>
           <button
             onClick={() => query.refetch()}
-            className="press shrink-0 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold"
+            className="press shrink-0 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold inline-flex items-center justify-center max-sm:min-h-11"
           >
             Try again
           </button>

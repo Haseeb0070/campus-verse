@@ -94,13 +94,13 @@ export function PostCard({ post }: { post: FeedPost }) {
         <div className="flex shrink-0 gap-1 text-footnote font-semibold">
           {post.can_moderate && post.visibility === "visible" && !post.mine && (
             <button onClick={() => run(() => moderate("post", post.id, "hide"))}
-              className="press rounded-full px-2.5 py-1 text-ink-2 hover:bg-fill-strong">
+              className="press rounded-full px-2.5 py-1 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
               Hide
             </button>
           )}
           {!post.mine && (
             <button onClick={() => setReporting({ type: "post", id: post.id })}
-              className="press rounded-full px-2.5 py-1 text-ink-2 hover:bg-fill-strong">
+              className="press rounded-full px-2.5 py-1 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
               Report
             </button>
           )}
@@ -108,13 +108,13 @@ export function PostCard({ post }: { post: FeedPost }) {
             (confirmDelete ? (
               <span className="flex items-center gap-1.5">
                 <button onClick={() => run(() => apiFetch(`/api/feed/posts/${post.id}`, { method: "DELETE" }))}
-                  className="rounded-full px-2 py-1 text-danger-ink">
+                  className="rounded-full px-2 py-1 text-danger-ink inline-flex items-center justify-center max-sm:min-h-11">
                   Delete post
                 </button>
-                <button onClick={() => setConfirmDelete(false)} className="rounded-full px-2 py-1">Cancel</button>
+                <button onClick={() => setConfirmDelete(false)} className="rounded-full px-2 py-1 inline-flex items-center justify-center max-sm:min-h-11">Cancel</button>
               </span>
             ) : (
-              <button onClick={() => setConfirmDelete(true)} className="press rounded-full px-2.5 py-1 text-ink-2 hover:bg-fill-strong">
+              <button onClick={() => setConfirmDelete(true)} className="press rounded-full px-2.5 py-1 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
                 Delete
               </button>
             ))}
@@ -142,7 +142,7 @@ export function PostCard({ post }: { post: FeedPost }) {
         <div className="mt-3 flex flex-wrap gap-2">
           {files.map((f) => (
             <a key={f.id} href={`/api/feed/files/${f.id}`}
-              className="press inline-flex items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold">
+              className="press inline-flex items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold max-sm:min-h-11">
               <PaperclipIcon className="size-4" /> {f.name}
             </a>
           ))}
@@ -168,7 +168,7 @@ export function PostCard({ post }: { post: FeedPost }) {
           textColor="var(--cv-ink-2)"
         />
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
-          className="press ml-auto h-8 rounded-full px-3 text-footnote font-semibold text-ink-2 hover:bg-fill-strong">
+          className="press ml-auto h-11 sm:h-8 rounded-full px-3 text-footnote font-semibold text-ink-2 hover:bg-fill-strong">
           {post.comment_count === 0 ? "Comment" : `${post.comment_count} ${post.comment_count === 1 ? "comment" : "comments"}`}
         </button>
       </footer>
@@ -264,7 +264,7 @@ function Comments({ post, onReport }: { post: FeedPost; onReport: (id: number) =
               placeholder={replyTo ? "Write a reply" : "Write a comment"}
               className="h-9 min-w-0 flex-1 bg-transparent text-body outline-none focus-visible:outline-none" />
             <button type="submit" disabled={!draft.trim()}
-              className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-40">
+              className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-40 max-sm:h-11">
               Send
             </button>
           </div>

@@ -83,7 +83,7 @@ export default function JoinPage() {
               College name
               <input value={f.college_name} onChange={set("college_name")} className={field} maxLength={200} autoComplete="organization" />
             </label>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className={label}>
                 City
                 <input value={f.city} onChange={set("city")} className={field} maxLength={100} />
@@ -100,7 +100,7 @@ export default function JoinPage() {
             </label>
 
             <p className="mt-2 text-headline font-semibold">You</p>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className={label}>
                 Your name
                 <input value={f.contact_name} onChange={set("contact_name")} className={field} maxLength={120} autoComplete="name" />
