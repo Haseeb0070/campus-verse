@@ -60,7 +60,7 @@ def _clean_domains(domains: list[str], institution: Institution | None) -> list[
         if not DOMAIN.match(d):
             raise ValidationError(f"“{raw}” isn't an email domain (like college.edu.pk).")
         if d in PUBLIC_MAIL:
-            raise ValidationError(f"{d} is a public mail service, so it can't mark a college.")
+            raise ValidationError(f"{d} is a public mail service, so it can't mark a campus.")
         if d not in cleaned:
             cleaned.append(d)
     # Several colleges may share one (affiliated colleges on a university's domain): domains are
@@ -71,12 +71,18 @@ def _clean_domains(domains: list[str], institution: Institution | None) -> list[
 def _clean_details(*, name: str, short_name: str, timezone_name: str) -> dict:
     name, short_name = name.strip(), short_name.strip()
     if not name:
-        raise ValidationError("Enter the college's name.")
+        raise ValidationError("Enter the campus's name.")
     if len(name) > 200 or len(short_name) > 32:
         raise ValidationError("That name is too long.")
     if timezone_name not in available_timezones():
         raise ValidationError("Choose a time zone, like Asia/Karachi.")
     return {"name": name, "short_name": short_name, "timezone": timezone_name}
+
+
+def _clean_rolls(roll_numbers: str | None) -> str | None:
+    if roll_numbers is not None and roll_numbers not in Institution.RollNumbers.values:
+        raise ValidationError("Choose one roll number or two.")
+    return roll_numbers
 
 
 def _slug_for(text: str) -> str:
@@ -97,8 +103,8 @@ def _new_admin(owner, institution: Institution, *, email: str, first_name: str,
     if not first_name.strip():
         raise ValidationError("Enter the admin's first name.")
     if User.objects.filter(email__iexact=email).exists():
-        raise ValidationError(f"{email} already has a CampusVerse account (one college per "
-                              "account). Use another email for this college's admin.")
+        raise ValidationError(f"{email} already has a CampusVerse account (one campus per "
+                              "account). Use another email for this campus's admin.")
     user = User.objects.create_user(email=email, first_name=first_name.strip(),
                                     last_name=last_name.strip(), kind=User.Kind.STAFF,
                                     institution=institution)
@@ -116,10 +122,12 @@ def _new_admin(owner, institution: Institution, *, email: str, first_name: str,
 @transaction.atomic
 def add_college(owner, *, name: str, short_name: str = "", timezone_name: str = "Asia/Karachi",
                 email_domains: list[str] | None = None, admin_email: str,
-                admin_first_name: str, admin_last_name: str = "") -> Institution:
+                admin_first_name: str, admin_last_name: str = "",
+                roll_numbers: str | None = None) -> Institution:
     """A new college, empty, with its first admin invited by email to set a password."""
     require_owner(owner)
     details = _clean_details(name=name, short_name=short_name, timezone_name=timezone_name)
+    details["roll_numbers"] = _clean_rolls(roll_numbers) or Institution.RollNumbers.TWO
     institution = Institution(**details, slug=_slug_for(short_name or name))
     institution.email_domains = _clean_domains(email_domains or [], None)
     institution.save()
@@ -133,10 +141,13 @@ def add_college(owner, *, name: str, short_name: str = "", timezone_name: str = 
 
 @transaction.atomic
 def update_college(owner, institution: Institution, *, name: str, short_name: str,
-                   timezone_name: str, email_domains: list[str]) -> Institution:
+                   timezone_name: str, email_domains: list[str],
+                   roll_numbers: str | None = None) -> Institution:
     require_owner(owner)
     after = _clean_details(name=name, short_name=short_name, timezone_name=timezone_name)
     after["email_domains"] = _clean_domains(email_domains, institution)
+    # Left out (an older console): unchanged.
+    after["roll_numbers"] = _clean_rolls(roll_numbers) or institution.roll_numbers
     before = {k: getattr(institution, k) for k in after}
     changed = {k: [before[k], v] for k, v in after.items() if before[k] != v}
     if changed:
@@ -166,7 +177,7 @@ def set_paused(owner, institution: Institution, paused: bool, reason: str = "") 
     The platform owner's own college can't be paused (it would lock the console out)."""
     require_owner(owner)
     if paused and institution.pk == owner.institution_id:
-        raise ValidationError("You can't pause your own college.")
+        raise ValidationError("You can't pause your own campus.")
     if paused == (not institution.is_active):
         return institution
     institution.is_active = not paused
@@ -187,8 +198,8 @@ def is_paused_for(user) -> bool:
     return not institution.is_active and not is_platform_owner(user)
 
 
-PAUSED_MESSAGE = ("CampusVerse is paused for your college right now. Your college's data is "
-                  "safe; ask your college office when it will be back.")
+PAUSED_MESSAGE = ("CampusVerse is paused for your campus right now. Your campus's data is "
+                  "safe; ask your campus office when it will be back.")
 
 
 # Requests from new colleges ------------------------------------------------------------------
@@ -202,22 +213,27 @@ def _owner_emails() -> list[str]:
     return sorted(set(listed) | {e.lower() for e in supers})
 
 
+# Anyone can send the form, so it is limited per address and overall: someone with many
+# addresses could otherwise use it to send our acknowledgement email to strangers.
+REQUESTS_PER_ADDRESS_PER_HOUR = 5
+REQUESTS_PER_HOUR = 100
+#: Acknowledgement emails sent per hour; beyond that the request is still saved, just not
+#: acknowledged, so a burst of spam can't block real requests or turn us into a mailer.
+ACKS_PER_HOUR = 20
+
+
 def _limit_by_address(ip: str) -> None:
-    """At most five requests an hour from one address: the form is open to anyone."""
-    from django.core.cache import cache
+    from apps.core.ratelimit import count_within
 
-    from apps.core.ratelimit import TooMany
+    count_within(f"college-request:{ip}", allowed=REQUESTS_PER_ADDRESS_PER_HOUR, seconds=3600,
+                 message="Too many requests from this network. Try again in an hour.")
 
-    key = f"rl:college-request:{ip}"
-    if cache.add(key, 1, timeout=3600):
-        return
-    try:
-        count = cache.incr(key)
-    except ValueError:
-        cache.set(key, 1, timeout=3600)
-        return
-    if count > 5:
-        raise TooMany("Too many requests from this network. Try again in an hour.")
+
+def _limit_overall() -> None:
+    from apps.core.ratelimit import count_within
+
+    count_within("college-request:all", allowed=REQUESTS_PER_HOUR, seconds=3600,
+                 message="We're getting a lot of requests right now. Try again in an hour.")
 
 
 def submit_request(*, ip: str, college_name: str, city: str = "", email_domain: str = "",
@@ -232,7 +248,7 @@ def submit_request(*, ip: str, college_name: str, city: str = "", email_domain: 
     college_name, contact_name = college_name.strip(), contact_name.strip()
     contact_email = contact_email.strip().lower()
     if not college_name or len(college_name) > 200:
-        raise ValidationError("Enter your college's name.")
+        raise ValidationError("Enter your campus's name.")
     if not contact_name or len(contact_name) > 120:
         raise ValidationError("Enter your name.")
     try:
@@ -243,11 +259,12 @@ def submit_request(*, ip: str, college_name: str, city: str = "", email_domain: 
     if domain and not DOMAIN.match(domain):
         raise ValidationError("The email domain looks wrong (like college.edu.pk).")
     if students is not None and not 0 < students <= 200000:
-        raise ValidationError("Enter roughly how many students the college has.")
+        raise ValidationError("Enter roughly how many students you have.")
     if CollegeRequest.objects.filter(contact_email__iexact=contact_email,
                                      status=CollegeRequest.Status.WAITING).exists():
         raise ValidationError("We already have a request from this email and will reply soon.")
-    req = CollegeRequest.objects.create(
+    _limit_overall()
+    req =CollegeRequest.objects.create(
         college_name=college_name, city=city.strip()[:100], email_domain=domain,
         students=students, contact_name=contact_name, contact_email=contact_email,
         contact_role=contact_role.strip()[:120], contact_phone=contact_phone.strip()[:32],
@@ -256,17 +273,28 @@ def submit_request(*, ip: str, college_name: str, city: str = "", email_domain: 
     owners = _owner_emails()
 
     def tell():
-        send_mail(
-            subject="We got your request for CampusVerse",
-            message=(f"Hi {contact_name},\n\nThanks for asking to bring CampusVerse to "
-                     f"{college_name}. We'll look at your request and email you soon.\n"),
-            from_email=None, recipient_list=[contact_email], fail_silently=True,
-        )
+        from apps.core.ratelimit import TooMany, count_within
+
+        try:
+            count_within("college-request:acks", allowed=ACKS_PER_HOUR, seconds=3600,
+                         message="")
+        except TooMany:
+            pass  # saved, and the owner is told; just no acknowledgement this hour
+        else:
+            send_mail(
+                subject="We got your request for CampusVerse",
+                # Fixed words only: the address was typed by a visitor, so nothing a visitor
+                # typed goes into an email we send to it.
+                message=("Hello,\n\nThanks for asking to bring CampusVerse to your campus. "
+                         "We'll look at your request and email you soon.\n\nIf you "
+                         "didn't ask for this, you can ignore this email.\n"),
+                from_email=None, recipient_list=[contact_email], fail_silently=True,
+            )
         if owners:
             who = ", ".join(filter(None, [req.contact_role, contact_email, req.contact_phone]))
             where = f", {req.city}" if req.city else ""
             send_mail(
-                subject=f"New college request: {college_name}",
+                subject=f"New campus request: {college_name}",
                 message=(f"{contact_name} ({who}) asks to bring CampusVerse to "
                          f"{college_name}{where}.\n\n{req.message}\n\n"
                          "Review it in the Platform console."),
@@ -287,7 +315,7 @@ def requests_list(owner):
 @transaction.atomic
 def approve_request(owner, req, *, name: str, short_name: str, timezone_name: str,
                     email_domains: list[str], admin_email: str, admin_first_name: str,
-                    admin_last_name: str = "") -> Institution:
+                    admin_last_name: str = "", roll_numbers: str | None = None) -> Institution:
     """Creates the college (with the details as the owner settled them) and invites its first
     admin, usually the person who asked."""
     from .models import CollegeRequest
@@ -298,10 +326,13 @@ def approve_request(owner, req, *, name: str, short_name: str, timezone_name: st
     institution = add_college(owner, name=name, short_name=short_name,
                               timezone_name=timezone_name, email_domains=email_domains,
                               admin_email=admin_email, admin_first_name=admin_first_name,
-                              admin_last_name=admin_last_name)
+                              admin_last_name=admin_last_name, roll_numbers=roll_numbers)
     req.status = CollegeRequest.Status.APPROVED
     req.decided_by, req.decided_at, req.institution = owner, timezone.now(), institution
     req.save(update_fields=["status", "decided_by", "decided_at", "institution"])
+    audit.record(actor=owner, action="platform.request_approved", target=req,
+                 changes={"college": req.college_name, "contact": req.contact_email,
+                          "institution": institution.pk})
     return institution
 
 
@@ -318,8 +349,11 @@ def decline_request(owner, req, reason: str = "") -> None:
     req.decided_by, req.decided_at = owner, timezone.now()
     req.decline_reason = reason.strip()[:300]
     req.save(update_fields=["status", "decided_by", "decided_at", "decline_reason"])
+    audit.record(actor=owner, action="platform.request_declined", target=req,
+                 changes={"college": req.college_name, "contact": req.contact_email,
+                          "reason": req.decline_reason})
     body = (f"Hi {req.contact_name},\n\nThank you for your interest in CampusVerse for "
-            f"{req.college_name}. We can't set it up for your college right now.")
+            f"{req.college_name}. We can't set it up for your campus right now.")
     if req.decline_reason:
         body += f"\n\n{req.decline_reason}"
     body += "\n\nYou're welcome to ask again later.\n"
@@ -381,7 +415,7 @@ def check_student_room(institution_id: int, adding: int = 1) -> None:
     if have + adding > limit:
         room = max(0, limit - have)
         raise ValidationError(
-            f"Your college's plan allows {limit} students and {have} are in "
+            f"Your campus's plan allows {limit} students and {have} are in "
             f"({room} more can be added). Ask CampusVerse to raise the limit.")
 
 

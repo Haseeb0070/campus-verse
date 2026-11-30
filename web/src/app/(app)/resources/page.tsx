@@ -49,7 +49,7 @@ function ResourceRow({ r }: { r: Resource }) {
         href={r.url || fileUrl(r.file!.id)}
         {...(r.url ? { target: "_blank", rel: "noopener noreferrer" } : {})}
         aria-label={`${r.url ? "Open" : "Download"} ${r.title}`}
-        className="press mr-2 shrink-0 rounded-full bg-fill-strong px-3.5 py-1.5 text-footnote font-semibold text-accent-ink"
+        className="press mr-2 shrink-0 rounded-full bg-fill-strong px-3.5 py-1.5 text-footnote font-semibold text-accent-ink inline-flex items-center justify-center max-sm:min-h-11"
       >
         {r.url ? "Open" : "Download"}
       </a>

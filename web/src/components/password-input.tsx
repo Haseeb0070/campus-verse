@@ -19,7 +19,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<React.InputHTMLAt
           aria-label={shown ? "Hide password" : "Show password"}
           aria-pressed={shown}
           title={shown ? "Hide password" : "Show password"}
-          className="press absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-ink-2 hover:bg-fill-strong hover:text-ink"
+          className="press absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-ink-2 hover:bg-fill-strong hover:text-ink max-sm:size-11"
         >
           <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />

@@ -54,7 +54,7 @@ export function PersonPicker({ kind, exclude, onPick, label }: {
               <span className="block truncate text-body font-semibold">{p.name}</span>
               <span className="block truncate text-footnote text-ink-2">{p.email}</span>
             </span>
-            <button className="press rounded-full bg-accent px-3 py-1.5 text-footnote font-semibold text-on-accent" onClick={() => onPick(p)}>
+            <button className="press rounded-full bg-accent px-3 py-1.5 text-footnote font-semibold text-on-accent inline-flex items-center justify-center max-sm:min-h-11" onClick={() => onPick(p)}>
               Add
             </button>
           </li>

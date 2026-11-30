@@ -20,19 +20,37 @@ type Area = {
   coordinatorsOnly?: boolean;
 };
 
-/** Every Manage screen, in the website's order. Who sees which follows the website's Manage
- *  layout: admins get all but the coordinators' own department pages; coordinators get only
- *  the ones marked for them. */
-const AREAS: Area[] = [
-  { href: "/manage/people", label: "People", detail: "Accounts, invites and roles", icon: "people" },
-  { href: "/manage/academic", label: "Sections & subjects", detail: "Departments, courses, sections and teachers", icon: "arch", coordinators: true },
-  { href: "/manage/department/people", label: "Department people", detail: "Students and teachers in your departments' subjects", icon: "user", coordinators: true, coordinatorsOnly: true },
-  { href: "/manage/department/reports", label: "Department report", detail: "Attendance and marks across your departments", icon: "chart", coordinators: true, coordinatorsOnly: true },
-  { href: "/manage/import", label: "Imports & sync", detail: "Timetable, people and enrollment files", icon: "download" },
-  { href: "/manage/reports", label: "Reports", detail: "Attendance, marks and activity", icon: "chart" },
-  { href: "/manage/requests", label: "Requests", detail: "People asking to fix their records", icon: "flag" },
-  { href: "/manage/audit", label: "Audit log", detail: "Every change, who made it and when", icon: "clipboard" },
-  { href: "/manage/theme", label: "Theme", detail: "The college's colours and look", icon: "sun" },
+/** Every Manage screen, in the website's groups and order (web/src/components/manage/nav.ts).
+ *  Admins get all but the coordinators' own department pages; coordinators get only the ones
+ *  marked for them. */
+const GROUPS: { title: string; areas: Area[] }[] = [
+  {
+    title: "People",
+    areas: [
+      { href: "/manage/people", label: "People", detail: "Accounts, invites and roles", icon: "people" },
+      { href: "/manage/requests", label: "Record fixes", detail: "People asking to fix a wrong name, email or class", icon: "flag" },
+      { href: "/manage/department/people", label: "Department people", detail: "Students and teachers in your departments", icon: "user", coordinators: true, coordinatorsOnly: true },
+    ],
+  },
+  {
+    title: "Classes",
+    areas: [
+      { href: "/manage/academic", label: "Sections & subjects", detail: "Departments, courses, sections and teachers", icon: "arch", coordinators: true },
+      { href: "/manage/import", label: "Imports & sync", detail: "Bring in timetable, people and class lists", icon: "download" },
+    ],
+  },
+  {
+    title: "Insights",
+    areas: [
+      { href: "/manage/reports", label: "Reports", detail: "Attendance, marks and activity", icon: "chart" },
+      { href: "/manage/department/reports", label: "Department report", detail: "Attendance and marks in your departments", icon: "chart", coordinators: true, coordinatorsOnly: true },
+      { href: "/manage/audit", label: "Audit log", detail: "Every change, who made it and when", icon: "clipboard" },
+    ],
+  },
+  {
+    title: "Campus",
+    areas: [{ href: "/manage/theme", label: "Look and theme", detail: "Colours, cards and the in-app guide", icon: "sun" }],
+  },
 ];
 
 /** The Manage hub: the website's Overview (for admins), then a row into each Manage screen. */
@@ -42,7 +60,9 @@ export default function ManageHub() {
   const qc = useQueryClient();
   const { me, loaded, admin, coordinator } = useManageAccess();
   const [refreshing, setRefreshing] = useState(false);
-  const areas = AREAS.filter((a) => (admin ? !a.coordinatorsOnly : a.coordinators));
+  const groups = GROUPS.map((g) => ({ ...g, areas: g.areas.filter((a) => (admin ? !a.coordinatorsOnly : a.coordinators)) })).filter(
+    (g) => g.areas.length > 0,
+  );
 
   async function refresh() {
     setRefreshing(true);
@@ -63,16 +83,29 @@ export default function ManageHub() {
           <ManageNotAllowed />
         ) : (
           <>
-            {admin && <AdminOverview />}
-            {admin && <SectionHeader title="Everything in Manage" />}
-            <Card padded={false}>
-              {areas.map((a, i) => (
-                <View key={a.href}>
-                  {i > 0 && <Divider inset={64} />}
-                  <AreaRow area={a} />
-                </View>
-              ))}
-            </Card>
+            {/* What needs doing first, then every screen in its group, then the numbers. */}
+            {admin && <AdminAlerts />}
+            {groups.map((g) => (
+              <View key={g.title} style={{ gap: 6 }}>
+                <T variant="caption" tone="ink3" accessibilityRole="header" style={{ paddingHorizontal: 4, textTransform: "uppercase", letterSpacing: 0.6 }}>
+                  {g.title}
+                </T>
+                <Card padded={false}>
+                  {g.areas.map((a, i) => (
+                    <View key={a.href}>
+                      {i > 0 && <Divider inset={64} />}
+                      <AreaRow area={a} />
+                    </View>
+                  ))}
+                </Card>
+              </View>
+            ))}
+            {admin && (
+              <View style={{ marginTop: 8 }}>
+                <SectionHeader title="At a glance" />
+              </View>
+            )}
+            {admin && <AdminGlance />}
           </>
         )}
       </ScrollView>
@@ -104,24 +137,11 @@ function AreaRow({ area }: { area: Area }) {
   );
 }
 
-function AdminOverview() {
+/** The two-step reminder and anything waiting, shown only when there is something. */
+function AdminAlerts() {
   const p = useTheme();
   const { me } = useManageAccess();
-  const tz = me?.institution?.timezone;
-  const overview = useOverview(true);
-  const audit = useAudit("");
-  const data = overview.data;
-  const recent = audit.data?.slice(0, 6);
-
-  const tiles = data
-    ? [
-        { label: "Students", value: data.students, sub: `${data.invited} invited, not signed up yet` },
-        { label: "Teachers", value: data.teachers, sub: `${data.staff} staff` },
-        { label: "Active subjects", value: data.sections, sub: `across ${data.departments} departments` },
-        { label: "Signed in this week", value: data.signed_in_week, sub: `of ${data.active_people} active people` },
-      ]
-    : [];
-
+  const data = useOverview(true).data;
   const attention = data
     ? [
         ...(data.pending_imports
@@ -145,10 +165,62 @@ function AdminOverview() {
               Your account can change everyone&apos;s access. A code from your phone keeps it safe even if your password leaks.
             </T>
           </View>
-          <Button label="Set it up" onPress={() => router.push("/security")} style={{ alignSelf: "flex-start", minHeight: 40 }} />
+          <Button label="Set it up" onPress={() => router.push("/security")} style={{ alignSelf: "flex-start", minHeight: 44 }} />
         </Card>
       )}
+      {attention.length > 0 && (
+        <Card style={{ gap: 10 }}>
+          <T variant="headline" accessibilityRole="header">
+            Needs your attention
+          </T>
+          {attention.slice(0, 3).map((a) => (
+            <View key={a.text} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: p.warnInk }} />
+              <T variant="callout" style={{ flex: 1 }}>
+                {a.text}
+              </T>
+              <Press
+                accessibilityRole="button"
+                onPress={() => router.push(a.href as Href)}
+                style={{ backgroundColor: p.fill, borderRadius: radius.pill, paddingHorizontal: 14, minHeight: 44, justifyContent: "center" }}
+              >
+                <T variant="calloutStrong">{a.cta}</T>
+              </Press>
+            </View>
+          ))}
+          {attention.length > 3 ? (
+            <Press accessibilityRole="link" onPress={() => router.push("/timetable" as Href)} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
+              <T variant="calloutStrong" tone="accentInk">
+                {attention.length - 3} more in the timetable
+              </T>
+            </Press>
+          ) : null}
+        </Card>
+      )}
+    </>
+  );
+}
 
+/** The campus in numbers and the latest changes, below the list of screens. */
+function AdminGlance() {
+  const { me } = useManageAccess();
+  const tz = me?.institution?.timezone;
+  const overview = useOverview(true);
+  const audit = useAudit("");
+  const data = overview.data;
+  const recent = audit.data?.slice(0, 6);
+
+  const tiles = data
+    ? [
+        { label: "Students", value: data.students, sub: `${data.invited} invited, not signed up yet` },
+        { label: "Teachers", value: data.teachers, sub: `${data.staff} staff` },
+        { label: "Active subjects", value: data.sections, sub: `across ${data.departments} departments` },
+        { label: "Signed in this week", value: data.signed_in_week, sub: `of ${data.active_people} active people` },
+      ]
+    : [];
+
+  return (
+    <>
       {overview.isPending ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           {[0, 1, 2, 3].map((i) => (
@@ -171,35 +243,6 @@ function AdminOverview() {
             </Card>
           ))}
         </View>
-      )}
-
-      {data && (
-        <Card style={{ gap: 10 }}>
-          <T variant="headline" accessibilityRole="header">
-            Needs your attention
-          </T>
-          {attention.length === 0 ? (
-            <T variant="callout" tone="ink2">
-              Nothing right now. No room clashes in the coming week.
-            </T>
-          ) : (
-            attention.map((a) => (
-              <View key={a.text} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: p.warnInk }} />
-                <T variant="callout" style={{ flex: 1 }}>
-                  {a.text}
-                </T>
-                <Press
-                  accessibilityRole="button"
-                  onPress={() => router.push(a.href as Href)}
-                  style={{ backgroundColor: p.fill, borderRadius: radius.pill, paddingHorizontal: 12, minHeight: 34, justifyContent: "center" }}
-                >
-                  <T variant="calloutStrong">{a.cta}</T>
-                </Press>
-              </View>
-            ))
-          )}
-        </Card>
       )}
 
       <Card style={{ gap: 4 }}>

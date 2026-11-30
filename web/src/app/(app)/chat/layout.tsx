@@ -10,7 +10,7 @@ export default function ChatLayout({ children }: { children: React.ReactNode }) 
   const me = useMe().data;
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-10rem)] max-w-6xl gap-5 md:h-[calc(100dvh-4rem)]">
+    <div className="mx-auto flex h-[calc(100dvh-10rem)] max-w-6xl gap-5 md:-mb-21 md:h-[calc(100dvh-3.5rem)] min-[1800px]:max-w-[1500px]">
       <aside
         aria-label="Conversations"
         className={`glass w-full shrink-0 overflow-y-auto rounded-card p-3 lg:block lg:w-80 ${

@@ -36,7 +36,7 @@ export const THEMES: BuiltInTheme[] = [
   {
     key: "campus",
     name: "Campus Blue",
-    blurb: "College blue on cool paper, navy sidebar. The default.",
+    blurb: "Campus blue on cool paper, navy sidebar. The default.",
     light: { accent: "#2f6fae", accentInk: "#1d6f5f", onAccent: "#fffaf2", field: "#192840", fieldLine: "#2e3d55", side: "#192840" },
     dark: { accent: "#3b82f6", accentInk: "#4fb3a0", onAccent: "#ffffff", field: "#172554", fieldLine: "#2e3b66", side: "#0e1629" },
     guide: { body: "#2f6fae", cap: "#192840", tassel: "#e3a33b" },
@@ -64,7 +64,7 @@ export const THEMES: BuiltInTheme[] = [
   {
     key: "maroon",
     name: "Maroon",
-    blurb: "College maroon with old gold.",
+    blurb: "Campus maroon with old gold.",
     light: { accent: "#9e2b3a", accentInk: "#7a1f2b", onAccent: "#fff8f4", field: "#3b1d22", fieldLine: "#55303a", side: "#321a1e" },
     dark: { accent: "#e0707e", accentInk: "#f2a7b0", onAccent: "#1e0b0f", field: "#351c21", fieldLine: "#4e2f36", side: "#22111a" },
     guide: { body: "#9e2b3a", cap: "#3b1d22", tassel: "#d9a63a" },

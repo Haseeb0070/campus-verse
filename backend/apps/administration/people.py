@@ -62,6 +62,25 @@ def _guard_owner(admin, person) -> None:
         raise PermissionDenied("Only the CampusVerse platform owner can change this account.")
 
 
+# Said when an email belongs to an account outside the admin's own college: an admin must not
+# learn who has accounts at other colleges.
+EMAIL_UNUSABLE = "That email can't be used. Use a different address."
+
+
+def _email_taken(admin, email: str, *, mine: str, exclude=None) -> None:
+    """Refuse an email someone already has: `mine` when they're at the admin's own college,
+    and a message that says nothing more when they're not."""
+    taken = User.objects.filter(email__iexact=email)
+    if exclude is not None:
+        taken = taken.exclude(pk=exclude.pk)
+    holder = taken.only("institution_id").first()
+    if holder is None:
+        return
+    if holder.institution_id == admin.institution_id:
+        raise ValidationError(mine)
+    raise ValidationError(EMAIL_UNUSABLE)
+
+
 def _not_owner_email(admin, email: str) -> None:
     """The addresses that make someone platform owner can't be given out by a college admin."""
     from django.conf import settings
@@ -87,13 +106,21 @@ def _clean_roll(institution_id: int, college_roll: str, person=None) -> str:
     return roll
 
 
+def _one_number(institution_id: int) -> bool:
+    from apps.academic.models import Institution
+    from apps.academic.rolls import one_number
+
+    return one_number(Institution.objects.filter(pk=institution_id).first())
+
+
 def _clean_id(institution_id: int, external_id: str, person=None) -> str:
     ext = (external_id or "").strip()
     others = User.objects.filter(institution_id=institution_id, external_id=ext)
     if person is not None:
         others = others.exclude(pk=person.pk)
     if ext and others.exists():
-        raise ValidationError("Someone else already has that university roll number.")
+        which = "roll number" if _one_number(institution_id) else "university roll number"
+        raise ValidationError(f"Someone else already has that {which}.")
     return ext
 
 
@@ -108,8 +135,7 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
         raise ValidationError("Enter a valid email address.") from None
     if kind not in User.Kind.values:
         raise ValidationError("Choose student, teacher or staff.")
-    if User.objects.filter(email__iexact=email).exists():
-        raise ValidationError("Someone with that email already has an account.")
+    _email_taken(admin, email, mine="Someone with that email already has an account.")
     _not_owner_email(admin, email)
     if kind == User.Kind.STUDENT:
         from .platform import check_student_room
@@ -119,7 +145,8 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
     if not first_name:
         raise ValidationError("Enter a first name.")
     external_id = _clean_id(admin.institution_id, external_id)
-    college_roll = _clean_roll(admin.institution_id, college_roll)
+    college_roll = ("" if _one_number(admin.institution_id)
+                    else _clean_roll(admin.institution_id, college_roll))
 
     # The kind only describes the person; it never grants admin or teaching rights by itself.
     user = User.objects.create_user(
@@ -219,8 +246,7 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
         validate_email(email)
     except ValidationError:
         raise ValidationError("Enter a valid email address.") from None
-    if User.objects.filter(email__iexact=email).exclude(pk=person.pk).exists():
-        raise ValidationError("Someone else already has that email.")
+    _email_taken(admin, email, mine="Someone else already has that email.", exclude=person)
     if email != person.email.lower():
         _not_owner_email(admin, email)
     if kind not in User.Kind.values:
@@ -229,7 +255,8 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
     if not first_name:
         raise ValidationError("Enter a first name.")
     external_id = _clean_id(person.institution_id, external_id, person)
-    if college_roll is None:
+    if college_roll is None or _one_number(person.institution_id):
+        # Not sent (older apps), or hidden at a college with one roll number: kept as it is.
         college_roll = person.college_roll
     college_roll = _clean_roll(person.institution_id, college_roll, person)
 

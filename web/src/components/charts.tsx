@@ -108,7 +108,7 @@ export function ColumnChart({
         {!table && <span>{formatLabel(points[last]?.label ?? "")}</span>}
       </div>
       <button type="button" onClick={() => setTable((t) => !t)}
-        className="self-start text-footnote font-semibold text-accent-ink">
+        className="-my-2 inline-flex min-h-11 items-center self-start text-footnote font-semibold text-accent-ink">
         {table ? "Show as a chart" : "Show as a table"}
       </button>
     </figure>

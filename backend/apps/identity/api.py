@@ -20,6 +20,8 @@ class InstitutionOut(Schema):
     timezone: str
     attendance_enabled: bool
     attendance_visible_to_students: bool
+    # "two": a university roll and a class roll; "one": a single roll number.
+    roll_numbers: str = "two"
 
 
 class SectionOut(Schema):

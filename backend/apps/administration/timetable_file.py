@@ -61,7 +61,7 @@ GUIDE = [
     ("Room", False, "B-21",
      "Any room name; new rooms are added. Online for an online class. Blank if not decided."),
     ("Teacher", False, "Saima Turab",
-     "Email, college ID or name. Several: separate with / or ;. Unknown teachers can be matched "
+     "Email, campus ID or name. Several: separate with / or ;. Unknown teachers can be matched "
      "or invited in the preview."),
     ("Type", False, "Lecture",
      "Lecture, Lab or Tutorial. Blank is Lecture."),

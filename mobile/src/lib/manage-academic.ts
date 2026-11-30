@@ -271,6 +271,16 @@ export function useAttendanceSettings() {
   });
 }
 
+/** One roll number (a university) or two (an affiliated college's university and class roll). */
+export function useRollNumbers() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (roll_numbers: "one" | "two") =>
+      apiFetch<unknown>("/api/manage/roll-numbers", { method: "PUT", body: JSON.stringify({ roll_numbers }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me"] }),
+  });
+}
+
 /** A Date as YYYY-MM-DD on the phone's clock. */
 export function isoDay(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");

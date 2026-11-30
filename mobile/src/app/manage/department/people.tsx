@@ -41,7 +41,7 @@ export default function DepartmentPeopleScreen() {
             label="Search people"
             value={typed}
             onChangeText={setTyped}
-            placeholder="Search by name, email or college ID"
+            placeholder="Search by name, email or campus ID"
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"

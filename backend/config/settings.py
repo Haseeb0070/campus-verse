@@ -62,6 +62,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "apps.identity.middleware.PausedCollegeMiddleware",
+    "apps.identity.middleware.OwnEmailLockMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
 ]
 
@@ -176,6 +177,10 @@ HEADLESS_FRONTEND_URLS = {
     "account_signup": f"{FRONTEND_URL}/account/signup",
 }
 MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]
+# Shared with the web app's proxy (Vercel; web/src/middleware.ts). Requests carrying it may say
+# which address the visitor has (x-cv-client-ip), for per-address sign-in limits. Without it,
+# the last X-Forwarded-For entry (added by Render's own proxy) is used.
+PROXY_SHARED_SECRET = env("PROXY_SHARED_SECRET", default="")
 
 EMAIL_CONFIG = env.email_url("EMAIL_URL", default="consolemail://")
 vars().update(EMAIL_CONFIG)

@@ -158,6 +158,21 @@ def unschedule(*, author, notice: Notice) -> Notice:
     return notice
 
 
+def _hold_back_reason(notice: Notice, now) -> str | None:
+    """Why a scheduled notice must not go out now, re-checked at publish time: it may have been
+    scheduled long ago, and the author may since have left or lost the audience."""
+    if notice.expires_at is not None and notice.expires_at <= now:
+        return "expired"
+    author = notice.author
+    if author is None or not author.is_active:
+        return "author_inactive"
+    try:
+        _check_targets(author, targets_of(notice))
+    except PermissionDenied:
+        return "audience_not_allowed"
+    return None
+
+
 def publish_due(now=None) -> int:
     """Publish every scheduled notice whose time has come. Run by the scheduler, and also on
     page loads so schedules work without a worker. Safe to run concurrently."""
@@ -174,6 +189,18 @@ def publish_due(now=None) -> int:
                 .first()
             )
             if notice is None:  # someone else got there first
+                continue
+            held = _hold_back_reason(notice, now)
+            if held is not None:
+                # Never send it. Past its take-down time it's archived; otherwise it goes back
+                # to the author's drafts, the same way it would if they'd unscheduled it.
+                notice.status = (
+                    Notice.Status.ARCHIVED if held == "expired" else Notice.Status.DRAFT
+                )
+                notice.publish_at = None
+                notice.save(update_fields=["status", "publish_at", "updated_at"])
+                audit.record(actor=notice.author, action="notice.schedule_skipped",
+                             target=notice, changes={"reason": held})
                 continue
             notice.status = Notice.Status.PUBLISHED
             notice.published_at = notice.publish_at

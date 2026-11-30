@@ -383,6 +383,6 @@ def grades_csv(request, assignment_id: int):
             a.max_points,
             r.grade.feedback if r.grade else "",
         ])
-    header = ["College ID", "Name", "Email", "Attempts", "Handed in", "On time",
+    header = ["Campus ID", "Name", "Email", "Attempts", "Handed in", "On time",
               "Points", "Out of", "Feedback"]
     return csv_response(f"{a.title} grades.csv", header, rows)

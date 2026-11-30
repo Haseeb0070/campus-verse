@@ -5,18 +5,24 @@ Source: the college's 5th Semester Morning Shift timetable, w.e.f. 05-10-2026. O
 is used; G1 and G2 sit together as one section. On the timetable "(1-3)" means the first three
 days of the week (Monday to Wednesday) and "(4-6)" means Thursday to Saturday.
 
-The first run replaces everything in the database (the demo university, test chats, everyone) with
-the college. So does the first run after REBUILD changes: a deliberate fresh start, done once and
-remembered in the audit log, so restarts never wipe anything again. Every run then makes sure the
-course titles match and that each student on the class list (apps/core/gcs_students.py) has an
-account, is in the section and is enrolled in all seven subjects. Nothing else is touched on later
-runs, so it is safe in a start script.
+The first run adds the college; nothing else in the database is touched. A later REBUILD change
+(or --reset) starts the college over once, remembered in the audit log, but only when everything
+in the database belongs to this college: it never wipes another college or the platform owner.
 
-New accounts get the password in SEED_PASSWORD; without it, no account is created.
+Every run then makes sure the course titles match and that each student on the class list has an
+account, in the section and enrolled in all seven subjects. The class list is a CSV file kept out
+of the repository (real students' details): SEED_STUDENTS_FILE, with the columns college_roll,
+university_roll and name. Students are matched by university roll number; someone an admin
+deactivated, renamed or moved is left as the admin left them. Safe in a start script.
+
+Accounts get no password (they sign in through an invite or password-reset link), except in local
+development: with DEBUG on, SEED_PASSWORD (10 characters or more) is everyone's password.
 """
 
+import csv
 import os
 from datetime import date, time
+from pathlib import Path
 
 from allauth.account.models import EmailAddress
 from django.conf import settings
@@ -35,7 +41,6 @@ from apps.academic.models import (
     Program,
     Section,
 )
-from apps.core.gcs_students import STUDENT_EMAIL_DOMAIN, STUDENTS, split_name
 from apps.enrollment.models import SectionEnrollment, TeacherAssignment
 from apps.governance.models import AuditLog
 from apps.identity.models import RoleAssignment, User
@@ -43,7 +48,9 @@ from apps.scheduling.models import ClassMeeting, Room
 
 SLUG = "gcs-lahore"
 SECTION = "BSCS24"
-#: Change this to start the college over once more on the next start (everything is replaced).
+#: Each student signs in with <university roll number>@ this domain.
+STUDENT_EMAIL_DOMAIN = "gcslahore.edu.pk"
+#: Change this to start the college over once more on the next start (see the module docstring).
 REBUILD = "2026-11-25: section BSCS24"
 REBUILT = "seed.rebuilt"
 MON_WED = [0, 1, 2]  # "(1-3)" on the timetable
@@ -81,8 +88,32 @@ TIMETABLE = [
 ]
 
 
+def split_name(name):
+    """'Hafiz Muhammad Abdullah' -> ('Hafiz Muhammad', 'Abdullah'); a single name has no surname."""
+    *first, last = name.split()
+    return (" ".join(first), last) if first else (last, "")
+
+
+def read_students(path) -> list[tuple[str, str, str]]:
+    """(college roll, university roll, name) for each row of the class list CSV."""
+    rows = []
+    with Path(path).open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        missing = {"college_roll", "university_roll", "name"} - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"the class list has no {', '.join(sorted(missing))} column")
+        for line, row in enumerate(reader, start=2):
+            college_roll = (row["college_roll"] or "").strip()
+            uni_roll = (row["university_roll"] or "").strip()
+            name = " ".join((row["name"] or "").split())
+            if not (uni_roll and name):
+                raise ValueError(f"row {line} needs a university roll number and a name")
+            rows.append((college_roll, uni_roll, name))
+    return rows
+
+
 class Command(BaseCommand):
-    help = "Replace the demo data with Govt. Graduate College of Science (BS CS 5th semester)."
+    help = "Set up Govt. Graduate College of Science (BS CS 5th semester)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -90,34 +121,35 @@ class Command(BaseCommand):
             help="Email domain for staff accounts (default gcslahore.edu.pk; SEED_EMAIL_DOMAIN).",
         )
         parser.add_argument(
+            "--students", default=os.environ.get("SEED_STUDENTS_FILE", ""),
+            help="CSV class list: college_roll, university_roll, name (SEED_STUDENTS_FILE).",
+        )
+        parser.add_argument(
             "--reset", action="store_true",
-            help="Rebuild from scratch even if the college exists (empties the database first).",
+            help="Start the college over (only when nothing else is in the database).",
         )
 
-    def handle(self, *args, domain, reset=False, **options):
+    def handle(self, *args, domain, students="", reset=False, **options):
         if not (settings.DEBUG or settings.CAMPUSVERSE_DEMO_SEED):
             raise CommandError("seed_college only runs with DEBUG=true or DEMO_SEED=true.")
-        password = os.environ.get("SEED_PASSWORD", "")
-        if len(password) < 10:
-            self.stdout.write(self.style.WARNING(
-                "Set SEED_PASSWORD (10 characters or more) to set up the college; nothing changed."
-            ))
-            return
+        password = self.password()
 
-        inst = None if reset else Institution.objects.filter(slug=SLUG).first()
-        if inst is not None and not self.rebuilt():
-            self.stdout.write(self.style.WARNING(f"Starting the college over ({REBUILD})."))
-            inst = None
-        if inst is None:
-            # Start from an empty database: no demo university, test users or test messages left.
-            call_command("flush", interactive=False, verbosity=0)
+        inst = Institution.objects.filter(slug=SLUG).first()
+        if inst is not None and (reset or not self.rebuilt()):
+            if self.only_this_college(inst):
+                self.stdout.write(self.style.WARNING(f"Starting the college over ({REBUILD})."))
+                with transaction.atomic():  # a failure leaves the old college as it was
+                    call_command("flush", interactive=False, verbosity=0)
+                    self.set_up(domain, password)
+                inst = Institution.objects.get(slug=SLUG)
+            else:
+                self.stdout.write(self.style.WARNING(
+                    "Not starting the college over: other colleges or accounts are in this "
+                    "database, and they are never wiped. Carrying on with the college as it is."
+                ))
+        elif inst is None:
             with transaction.atomic():
-                accounts = self.seed(domain, password)
-                AuditLog.objects.create(institution=Institution.objects.get(slug=SLUG),
-                                        action=REBUILT, changes={"rebuild": REBUILD})
-            self.stdout.write(self.style.SUCCESS("Govt. Graduate College of Science is set up."))
-            for email, who in accounts:
-                self.stdout.write(f"  {email}  {who}")
+                self.set_up(domain, password)
             inst = Institution.objects.get(slug=SLUG)
 
         with transaction.atomic():
@@ -125,19 +157,64 @@ class Command(BaseCommand):
                 Course.objects.filter(institution=inst, code=code).exclude(title=title).update(
                     title=title
                 )
-            created, enrolled = self.enroll_students(inst, password)
-        self.stdout.write(
-            f"Students: {len(STUDENTS)} on the class list, {created} new accounts, "
-            f"{enrolled} new enrolments."
-        )
+        self.seed_students(inst, students, password)
+
+    def password(self) -> str | None:
+        """Everyone's password in local development; otherwise none (invite or reset links)."""
+        password = os.environ.get("SEED_PASSWORD", "")
+        if password and not settings.DEBUG:
+            self.stdout.write(self.style.WARNING(
+                "SEED_PASSWORD only works with DEBUG on. Accounts get no password: send them "
+                "invites or password-reset links."
+            ))
+            return None
+        if password and len(password) < 10:
+            self.stdout.write(self.style.WARNING(
+                "SEED_PASSWORD needs 10 characters or more; accounts get no password."
+            ))
+            return None
+        return password or None
 
     def rebuilt(self) -> bool:
         """Whether this database has had the current fresh start (see REBUILD)."""
         return AuditLog.objects.filter(action=REBUILT, changes__rebuild=REBUILD).exists()
 
-    def enroll_students(self, inst, password):
-        """Every student on the class list has an account, is in the section and sits in all
-        seven of its subjects."""
+    def only_this_college(self, inst) -> bool:
+        """Whether starting over (emptying the database) would only lose this college's data."""
+        return (
+            not Institution.objects.exclude(pk=inst.pk).exists()
+            and not User.objects.exclude(institution=inst).exists()
+        )
+
+    def set_up(self, domain, password):
+        accounts = self.seed(domain, password)
+        AuditLog.objects.create(institution=Institution.objects.get(slug=SLUG),
+                                action=REBUILT, changes={"rebuild": REBUILD})
+        self.stdout.write(self.style.SUCCESS("Govt. Graduate College of Science is set up."))
+        for email, who in accounts:
+            self.stdout.write(f"  {email}  {who}")
+        if password is None:
+            self.stdout.write("  No passwords: send these people invites or password-reset links.")
+
+    def seed_students(self, inst, path, password):
+        if not path:
+            self.stdout.write("Students: SEED_STUDENTS_FILE isn't set, so no students were added.")
+            return
+        try:
+            students = read_students(path)
+        except (OSError, ValueError, UnicodeDecodeError) as err:
+            self.stdout.write(self.style.ERROR(f"Students: can't read {path}: {err}. None added."))
+            return
+        created, enrolled, skipped = self.enroll_students(inst, students, password)
+        self.stdout.write(
+            f"Students: {len(students)} on the class list, {created} new accounts, "
+            f"{enrolled} new enrolments, {skipped} skipped."
+        )
+
+    def enroll_students(self, inst, students, password):
+        """Each student on the class list who has no account yet gets one, in the section and in
+        all seven of its subjects. Existing students are left as the college's admins keep them
+        (names, sections, deactivation)."""
         cohort = Cohort.objects.filter(institution=inst, code=SECTION).first()
         sections = list(
             Section.objects.filter(
@@ -145,35 +222,41 @@ class Command(BaseCommand):
                 offering__term__is_current=True,
             )
         )
-        created = enrolled = 0
-        for college_roll, uni_roll, name in STUDENTS:
-            email = f"{uni_roll}@{STUDENT_EMAIL_DOMAIN}"
+        created = enrolled = skipped = 0
+        for college_roll, uni_roll, name in students:
+            if User.objects.filter(institution=inst, external_id=uni_roll).exists():
+                continue  # already here: an admin may have edited, moved or deactivated them
+            email = f"{uni_roll}@{STUDENT_EMAIL_DOMAIN}".lower()
+            if User.objects.filter(email__iexact=email).exists():
+                self.stdout.write(self.style.WARNING(
+                    f"  {email} is already someone else's account; skipped."
+                ))
+                skipped += 1
+                continue
             first, last = split_name(name)
-            student = User.objects.filter(email=email).first()
-            if student is not None and (student.first_name, student.last_name) != (first, last):
-                # The class list is the source of truth for names (spelling fixes reach everyone).
-                student.first_name, student.last_name = first, last
-                student.save(update_fields=["first_name", "last_name"])
-            if student is not None and student.college_roll != str(college_roll):
-                student.college_roll = str(college_roll)
-                student.save(update_fields=["college_roll"])
-            if student is None:
-                student = User.objects.create_user(
-                    email=email, password=password, first_name=first, last_name=last,
-                    kind=User.Kind.STUDENT, institution=inst, external_id=str(uni_roll),
-                    college_roll=str(college_roll),
-                )
-                EmailAddress.objects.create(user=student, email=email, verified=True, primary=True)
-                created += 1
-            if cohort is not None:
-                CohortMember.objects.get_or_create(institution=inst, cohort=cohort,
-                                                   student=student)
-            for section in sections:
-                _, new = SectionEnrollment.objects.get_or_create(
-                    institution=inst, section=section, student=student
-                )
-                enrolled += new
-        return created, enrolled
+            try:
+                with transaction.atomic():
+                    student = User.objects.create_user(
+                        email=email, password=password, first_name=first, last_name=last,
+                        kind=User.Kind.STUDENT, institution=inst, external_id=uni_roll,
+                        college_roll=college_roll,
+                    )
+                    EmailAddress.objects.create(user=student, email=email, verified=True,
+                                                primary=True)
+                    if cohort is not None:
+                        CohortMember.objects.get_or_create(institution=inst, cohort=cohort,
+                                                           student=student)
+                    for section in sections:
+                        _, new = SectionEnrollment.objects.get_or_create(
+                            institution=inst, section=section, student=student
+                        )
+                        enrolled += new
+            except Exception as err:  # one bad row doesn't stop the rest
+                self.stdout.write(self.style.ERROR(f"  {email}: {err}; skipped."))
+                skipped += 1
+                continue
+            created += 1
+        return created, enrolled, skipped
 
     def seed(self, domain, password):
         inst = Institution.objects.create(

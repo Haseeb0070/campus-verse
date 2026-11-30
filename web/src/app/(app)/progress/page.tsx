@@ -13,7 +13,7 @@ export default function ProgressPage() {
   const courses = progress.data ?? [];
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+    <div className="mx-auto flex max-w-5xl flex-col gap-5 2xl:max-w-7xl">
       <header>
         <p className="text-body font-semibold text-ink-2">Marks your teachers have released, and your attendance</p>
         <PageTitle className="mt-1 text-large-title font-bold" text="Progress" />
@@ -32,7 +32,7 @@ export default function ProgressPage() {
       {/* Courses sit side by side on wide screens instead of one tall column, and each card keeps
           its figures as short horizontal meters so the cards stay compact. */}
       {courses.length > 0 && (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {courses.map((c) => (
             <CourseCard key={c.section_id} c={c} />
           ))}
@@ -97,7 +97,7 @@ function CourseCard({ c }: { c: CourseProgress }) {
           </ul>
           {c.assignments.length > FOLD && (
             <button onClick={() => setAll((v) => !v)} aria-expanded={all}
-              className="press mt-1 rounded-full px-2.5 py-1 text-footnote font-semibold text-accent-ink hover:bg-fill">
+              className="press mt-1 rounded-full px-2.5 py-1 text-footnote font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11">
               {all ? "Show fewer" : `Show all ${c.assignments.length}`}
             </button>
           )}

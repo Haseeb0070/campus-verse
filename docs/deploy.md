@@ -86,6 +86,14 @@ git push -u origin main
    | Render, campusverse-api | `CENTRIFUGO_API_URL` | `https://<realtime address>/api` |
    | Render, campusverse-api | `CENTRIFUGO_WS_URL` | `wss://<realtime address>/connection/websocket` |
 
+4. Make up a long random string (for example `openssl rand -hex 32`) and set it as
+   `PROXY_SHARED_SECRET` in both places: **Vercel first** (then **Redeploy** it), and only then
+   Render, campusverse-api. In the other order, for a few minutes the API expects the secret but
+   the web app doesn't send it yet, so every web visitor would share one sign-in attempt count.
+   The web app's proxy then tells the API each visitor's own address, so per-address sign-in
+   limits don't lump every visitor together. `EMAIL_URL` is likewise set only in the Render
+   dashboard (see the emails note below), so a Blueprint sync never replaces it.
+
 ## 5. cron-job.org: run the scheduled jobs
 
 1. In Render, open **campusverse-api → Environment** and copy the value of `CRON_SECRET`.

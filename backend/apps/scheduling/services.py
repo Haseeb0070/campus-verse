@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Prefetch, Q
+from django.utils import timezone
 
 from apps.core.audience import can_target, context_keys
 from apps.core.models import AudienceScope
@@ -397,4 +398,5 @@ def mark_late(user, *, meeting: ClassMeeting, day: date, minutes: int, note: str
     notify(_students(meeting.section_id), kind=Notification.Kind.CLASS_CHANGED,
            institution_id=meeting.institution_id, title=title, body=body[:300],
            link="/today", actor_id=user.pk,
-           dedupe_key=f"late:{meeting.pk}:{day.isoformat()}:{minutes}")
+           # Each change is news: "late", then "on time", then "late" again must all arrive.
+           dedupe_key=f"late:{meeting.pk}:{day.isoformat()}:{minutes}:{timezone.now():%d%H%M%S%f}")

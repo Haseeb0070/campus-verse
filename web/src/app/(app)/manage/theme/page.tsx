@@ -126,7 +126,7 @@ export default function ThemeSettings() {
       <section aria-labelledby="themes-h" className="glass rounded-card p-6">
         <h2 id="themes-h" className="text-title-2 font-bold">Built-in themes</h2>
         <p className="mt-1 text-footnote text-ink-2">Changes the main colour and the deep colour of the sidebar and cards.</p>
-        <div role="radiogroup" aria-labelledby="themes-h" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div role="radiogroup" aria-labelledby="themes-h" className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {THEMES.map((t) => {
             const on = draft.preset === t.key;
             return (
@@ -490,7 +490,7 @@ function CustomEditor({
               role="tab"
               aria-selected={mode === m}
               onClick={() => setMode(m)}
-              className={`press rounded-full px-4 py-1.5 text-footnote font-semibold ${
+              className={`press inline-flex items-center rounded-full px-4 py-1.5 text-footnote font-semibold max-sm:min-h-11 ${
                 mode === m ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-fill"
               }`}
             >
@@ -505,7 +505,7 @@ function CustomEditor({
               key={t.key}
               type="button"
               onClick={() => onChange({ ...custom, [mode]: coloursOf(t.key, mode) })}
-              className="press rounded-full bg-surface px-3 py-1.5 font-semibold hover:bg-fill-strong"
+              className="press rounded-full bg-surface px-3 py-1.5 font-semibold hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11"
             >
               {t.name}
             </button>

@@ -13,6 +13,8 @@ export interface RepsMine {
   sections: Record<string, RepRole>;
   /** Teachers: CR/GR changes to their lectures go through without asking them first. */
   without_approval: boolean;
+  /** CR/GR may mark their own attendance in this teacher's subjects. */
+  reps_mark_themselves?: boolean;
   /** Teachers: CR/GRs they took the power back from ("I didn't know"). */
   blocked: { id: number; name: string }[];
 }
@@ -40,6 +42,8 @@ export interface RepRequest {
   decided_by: string;
   can_decide: boolean;
   can_reply: boolean;
+  /** Attendance requests: a fingerprint of the marks, sent back when approving. */
+  version?: string;
 }
 
 export function useRepsMine(enabled = true) {
@@ -78,12 +82,15 @@ function useRefresh() {
 export function useRepAnswer() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ id, kind, yes }: { id: number; kind: "decide" | "reply"; yes: boolean }) =>
+    mutationFn: ({ id, kind, yes, version }: { id: number; kind: "decide" | "reply"; yes: boolean; version?: string }) =>
       apiFetch<RepRequest>(`/api/reps/requests/${id}/${kind}`, {
         method: "POST",
-        body: JSON.stringify(kind === "decide" ? { approve: yes } : { known: yes }),
+        // version: the attendance marks the teacher saw, so changed marks aren't approved unseen.
+        body: JSON.stringify(kind === "decide" ? { approve: yes, version: version ?? "" } : { known: yes }),
       }),
     onSuccess: refresh,
+    // A refusal (say, the marks changed since) means the list is out of date: fetch it again.
+    onError: refresh,
   });
 }
 
@@ -111,7 +118,7 @@ export function useRepChange() {
 export function useRepSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { without_approval: boolean } | { unblock: number }) =>
+    mutationFn: (body: { without_approval?: boolean; reps_mark_themselves?: boolean } | { unblock: number }) =>
       "unblock" in body
         ? apiFetch<RepsMine>(`/api/reps/blocks/${body.unblock}`, { method: "DELETE" })
         : apiFetch<RepsMine>("/api/reps/settings", { method: "PUT", body: JSON.stringify(body) }),

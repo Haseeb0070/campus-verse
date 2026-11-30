@@ -43,7 +43,12 @@ def send(user_ids: list[int], *, title: str, body: str, link: str, kind: str) ->
     """Push one notification to every phone of these people. Returns how many were accepted."""
     if not getattr(settings, "CAMPUSVERSE_PUSH_ENABLED", True):
         return 0
-    devices = dict(PushDevice.objects.filter(user_id__in=user_ids).values_list("token", "sound"))
+    # Never push to a deactivated account (their phone may still hold a registered token).
+    devices = dict(
+        PushDevice.objects.filter(user_id__in=user_ids, user__is_active=True).values_list(
+            "token", "sound"
+        )
+    )
     tokens = list(devices)
     if not tokens:
         return 0

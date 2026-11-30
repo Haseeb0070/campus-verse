@@ -47,6 +47,9 @@ class TeacherRepSetting(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rep_setting"
     )
     without_approval = models.BooleanField(default=False)
+    #: A CR/GR taking attendance may mark themselves too (otherwise their own row is left for
+    #: the teacher).
+    reps_mark_themselves = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

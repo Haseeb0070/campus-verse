@@ -71,7 +71,7 @@ function ChatButton({ person }: { person: Person }) {
   return (
     <span className="flex flex-col items-end gap-1">
       <button onClick={open} disabled={busy} aria-label={`Chat with ${person.name}`}
-        className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60">
+        className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
         {busy ? "Opening…" : "Chat"}
       </button>
       {error && <span role="alert" className="text-caption text-danger-ink">{error}</span>}
@@ -120,8 +120,8 @@ export default function RosterPage() {
               )}
             </div>
             <span className="ml-auto flex flex-wrap gap-2">
-              <a href={`/api/sections/${id}/roster.csv`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Class list (Excel)</a>
-              <a href={`/api/sections/${id}/marks.csv`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Marks (Excel)</a>
+              <a href={`/api/sections/${id}/roster.csv`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">Class list (Excel)</a>
+              <a href={`/api/sections/${id}/marks.csv`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">Marks (Excel)</a>
             </span>
           </header>
 

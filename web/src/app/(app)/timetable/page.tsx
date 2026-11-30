@@ -35,7 +35,7 @@ export default function TimetablePage() {
   )}`;
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-5">
+    <div className="mx-auto flex max-w-4xl flex-col gap-5 2xl:max-w-[1500px]">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-body font-semibold text-ink-2">{rangeLabel}</p>
@@ -45,21 +45,21 @@ export default function TimetablePage() {
           <button
             onClick={() => setWeekStart(addDays(weekStart, -7))}
             aria-label="Previous week"
-            className="press grid size-10 place-items-center rounded-full hover:bg-fill"
+            className="press grid size-10 place-items-center rounded-full hover:bg-fill max-sm:size-11"
           >
             <ChevronLeftIcon className="size-5" />
           </button>
           <button
             onClick={() => setWeekStart(thisWeek)}
             disabled={weekStart === thisWeek}
-            className="press h-10 rounded-full px-4 text-footnote font-semibold hover:bg-fill disabled:text-ink-3"
+            className="press h-10 rounded-full px-4 text-footnote font-semibold hover:bg-fill disabled:text-ink-3 max-sm:h-11"
           >
             This week
           </button>
           <button
             onClick={() => setWeekStart(addDays(weekStart, 7))}
             aria-label="Next week"
-            className="press grid size-10 place-items-center rounded-full hover:bg-fill"
+            className="press grid size-10 place-items-center rounded-full hover:bg-fill max-sm:size-11"
           >
             <ChevronRightIcon className="size-5" />
           </button>
@@ -79,43 +79,46 @@ export default function TimetablePage() {
         </p>
       )}
 
-      {days.map((day) => {
-        const items = byDay.get(day) ?? [];
-        const isToday = day === today;
-        return (
-          <section
-            key={day}
-            aria-label={formatDay(day)}
-            className={`glass rounded-card p-5 ${isToday ? "ring-2 ring-accent/50" : ""}`}
-          >
-            <h2 className="mb-1 flex items-center gap-2 px-2.5 text-headline font-semibold">
-              {formatDay(day, { month: "short" })}
-              {isToday && (
-                <span className="rounded-full bg-accent px-2 py-0.5 text-caption font-semibold text-on-accent">
-                  Today
-                </span>
+      {/* Big screens: two days side by side instead of one long column. */}
+      <div className="grid grid-cols-1 items-start gap-5 2xl:grid-cols-2">
+        {days.map((day) => {
+          const items = byDay.get(day) ?? [];
+          const isToday = day === today;
+          return (
+            <section
+              key={day}
+              aria-label={formatDay(day)}
+              className={`glass rounded-card p-5 ${isToday ? "ring-2 ring-accent/50" : ""}`}
+            >
+              <h2 className="mb-1 flex items-center gap-2 px-2.5 text-headline font-semibold">
+                {formatDay(day, { month: "short" })}
+                {isToday && (
+                  <span className="rounded-full bg-accent px-2 py-0.5 text-caption font-semibold text-on-accent">
+                    Today
+                  </span>
+                )}
+              </h2>
+              {week.isPending ? (
+                <p className="px-2.5 py-2 text-footnote text-ink-3">Loading…</p>
+              ) : items.length === 0 ? (
+                <p className="px-2.5 py-2 text-footnote text-ink-3">No classes</p>
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {items.map((occ) => (
+                    <ClassRow
+                      key={`${occ.meeting_id}-${occ.status}`}
+                      occ={occ}
+                      timeZone={tz}
+                      onManage={setManaging}
+                      attendance={me.data?.institution?.attendance_enabled}
+                    />
+                  ))}
+                </ul>
               )}
-            </h2>
-            {week.isPending ? (
-              <p className="px-2.5 py-2 text-footnote text-ink-3">Loading…</p>
-            ) : items.length === 0 ? (
-              <p className="px-2.5 py-2 text-footnote text-ink-3">No classes</p>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {items.map((occ) => (
-                  <ClassRow
-                    key={`${occ.meeting_id}-${occ.status}`}
-                    occ={occ}
-                    timeZone={tz}
-                    onManage={setManaging}
-                    attendance={me.data?.institution?.attendance_enabled}
-                  />
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
+            </section>
+          );
+        })}
+      </div>
 
       {managing && (
         <ChangeClassDialog

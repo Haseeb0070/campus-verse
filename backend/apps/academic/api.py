@@ -138,7 +138,7 @@ def roster_csv(request, section_id: int):
     section = _managed_section(request, section_id)
     rows = [(s.external_id, s.first_name, s.last_name, s.email) for s in _students(section)]
     return csv_response(f"{_name_of(section)} class list.csv",
-                        ["College ID", "First name", "Last name", "Email"], rows)
+                        ["Campus ID", "First name", "Last name", "Email"], rows)
 
 
 @router.get("/{section_id}/marks.csv", response={200: None})
@@ -154,7 +154,7 @@ def marks_csv(request, section_id: int):
     )
     grades = {(g.assignment_id, g.student_id): g.points
               for g in Grade.objects.filter(assignment__in=assignments)}
-    header = ["College ID", "Name", "Email"] + [f"{a.title} (/{a.max_points})" for a in assignments]
+    header = ["Campus ID", "Name", "Email"] + [f"{a.title} (/{a.max_points})" for a in assignments]
     header.append("Total")
     rows = []
     for s in _students(section):

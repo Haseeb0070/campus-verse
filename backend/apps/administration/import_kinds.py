@@ -24,6 +24,11 @@ PEOPLE_TEMPLATE = (
     "email,first_name,last_name,kind,external_id,college_roll\n"
     "ayesha.k@uni.edu,Ayesha,Khan,student,2023-CS-118,503\n"
 )
+# A college with one roll number (external_id): no class roll column.
+PEOPLE_TEMPLATE_ONE = (
+    "email,first_name,last_name,kind,external_id\n"
+    "ayesha.k@uni.edu,Ayesha,Khan,student,2023-CS-118\n"
+)
 ENROLLMENT_REQUIRED = ["section", "person"]
 ENROLLMENT_TEMPLATE = (
     "section,person,course_code,role\n"
@@ -41,6 +46,15 @@ def _row(line: int, **kw) -> dict:
 
 
 def build_people(institution_id: int, term, rows: list[dict]) -> dict:
+    from apps.academic.models import Institution
+    from apps.academic.rolls import one_number
+
+    one = one_number(Institution.objects.filter(pk=institution_id).first())
+    # Class rolls already held by active people here, to catch clashes before applying.
+    taken = {} if one else {
+        u.college_roll.lower(): u for u in User.objects.filter(
+            institution_id=institution_id, is_active=True).exclude(college_roll="")}
+    rolls_seen: dict[str, int] = {}
     people = list(User.objects.filter(email__in=[r.get("email", "").lower() for r in rows])
                   | User.objects.filter(institution_id=institution_id).exclude(external_id=""))
     by_email = {u.email.lower(): u for u in people}
@@ -52,7 +66,8 @@ def build_people(institution_id: int, term, rows: list[dict]) -> dict:
         first, last = r.get("first_name", "").strip(), r.get("last_name", "").strip()
         kind = r.get("kind", "").strip().lower()
         ext = r.get("external_id", "").strip()
-        roll = (r.get("college_roll") or "").strip()
+        # Ignored at a college with one roll number (the class roll stays hidden there).
+        roll = "" if one else (r.get("college_roll") or "").strip()
         row = _row(i, label=f"{first} {last}".strip() or email, detail=f"{email} · {kind}",
                    email=email, first_name=first, last_name=last, kind=kind, external_id=ext,
                    college_roll=roll, user_id=None)
@@ -72,16 +87,28 @@ def build_people(institution_id: int, term, rows: list[dict]) -> dict:
             row["message"] = f"Same email as line {seen[email]}."
             continue
         seen[email] = i
+        if len(roll) > 16:
+            row["message"] = "A college roll number is at most 16 characters."
+            continue
+        if roll and roll.lower() in rolls_seen:
+            row["message"] = f"Same college roll as line {rolls_seen[roll.lower()]}."
+            continue
+        if roll:
+            rolls_seen[roll.lower()] = i
         match = by_id.get(ext) if ext else None
         if match and match.email.lower() != email:
             row["message"] = f"ID {ext} belongs to {match.email}. Fix the email or the ID."
             continue
         match = match or by_email.get(email)
+        holder = taken.get(roll.lower()) if roll else None
+        if holder is not None and (match is None or holder.pk != match.pk):
+            row["message"] = f"College roll {roll} already belongs to {holder.email}."
+            continue
         if match is None:
             row["status"] = "new"
             continue
         if match.institution_id != institution_id:
-            row["message"] = "That email is used by an account at another institution."
+            row["message"] = "That email can't be used. Use a different address."
             continue
         row["user_id"] = match.pk
         wanted = {"first_name": first, "last_name": last, "kind": kind,

@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.academic.models import AcademicTerm, CourseOffering, Section
+from apps.core.audience import invalidate_contexts
 from apps.enrollment.models import SectionEnrollment, TeacherAssignment
 from apps.governance import audit
 
@@ -60,7 +61,9 @@ def carry_students(admin, from_term: AcademicTerm, to_term: AcademicTerm) -> int
             SectionEnrollment(institution_id=section.institution_id, section=section, student_id=s)
             for s in students - have
         ]
+        # bulk_create skips the post_save signal, so refresh each student's access here.
         SectionEnrollment.objects.bulk_create(new)
+        invalidate_contexts(e.student_id for e in new)
         added += len(new)
     carry_reps(admin, from_term, to_term)
     if added:
@@ -106,12 +109,30 @@ def start_semester(admin, from_term: AcademicTerm, *, name: str, code: str, star
         result.students_carried = carry_students(admin, from_term, term)
 
     if close_old:
-        old_sections = Section.objects.filter(offering__term=from_term,
-                                              status=Section.Status.ACTIVE)
+        old_ids = list(
+            Section.objects.filter(offering__term=from_term, status=Section.Status.ACTIVE)
+            .values_list("pk", flat=True)
+        )
+        # These bulk updates skip signals: collect everyone whose access changes first.
+        affected = set(
+            SectionEnrollment.objects.filter(section_id__in=old_ids).values_list(
+                "student_id", flat=True
+            )
+        ) | set(
+            TeacherAssignment.objects.filter(section_id__in=old_ids).values_list(
+                "teacher_id", flat=True
+            )
+        )
         SectionEnrollment.objects.filter(
-            section__in=old_sections, status=SectionEnrollment.Status.ACTIVE
+            section_id__in=old_ids, status=SectionEnrollment.Status.ACTIVE
         ).update(status=SectionEnrollment.Status.COMPLETED)
-        result.sections_closed = old_sections.update(status=Section.Status.ARCHIVED)
+        result.sections_closed = Section.objects.filter(pk__in=old_ids).update(
+            status=Section.Status.ARCHIVED
+        )
+        # Their cached access is cleared, so no new live-chat token is issued for the archived
+        # sections; tokens already given out expire within minutes. (Unsubscribing everyone one
+        # by one here would mean thousands of calls to the realtime server inside this request.)
+        invalidate_contexts(affected)
 
     if make_new_current:
         make_current(admin, term)

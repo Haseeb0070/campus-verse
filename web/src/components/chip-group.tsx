@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import JellyRadio from "@/components/reactbits/JellyRadio";
 
 export interface ChipOption<T extends string> {
@@ -12,6 +13,17 @@ export interface ChipOption<T extends string> {
  * chosen chip swells a little and nudges its neighbours aside on a spring. Arrow keys move the
  * choice, as in any radio group. Reduced motion jumps straight to the new state.
  */
+// Phones and touch screens get 44px chips, the smallest comfortable size for a finger.
+const TOUCH = "(max-width: 639px), (pointer: coarse)";
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia(TOUCH);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+function useTouchSize() {
+  return useSyncExternalStore(subscribe, () => window.matchMedia(TOUCH).matches, () => false);
+}
+
 export function ChipGroup<T extends string>({
   options,
   value,
@@ -27,6 +39,7 @@ export function ChipGroup<T extends string>({
   /** Classes for the pill around the chips (width, wrapping, self-alignment). */
   className?: string;
 }) {
+  const touch = useTouchSize();
   return (
     <div className={`glass max-w-full overflow-x-auto rounded-full ${className}`}>
       <JellyRadio
@@ -38,7 +51,7 @@ export function ChipGroup<T extends string>({
         activeColor="var(--cv-accent)"
         textColor="var(--cv-ink-2)"
         activeTextColor="var(--cv-on-accent)"
-        size="md"
+        size={touch ? "lg" : "md"}
         gap={2}
         radius={999}
         swell={0.06}

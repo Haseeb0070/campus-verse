@@ -24,7 +24,7 @@ export default function ModerationScreen() {
       <StackHeader title="Moderation" subtitle={summary?.open ? `${summary.open} open ${summary.open === 1 ? "report" : "reports"}` : "Reports on the campus feed"} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 32 }}>
         {summary && !summary.can_moderate ? (
-          <Empty icon="flag" title="Not for you" body="Moderation is for the college's moderators." />
+          <Empty icon="flag" title="Not for you" body="Moderation is for the campus's moderators." />
         ) : reports.isPending ? (
           <>
             <Skeleton height={200} />

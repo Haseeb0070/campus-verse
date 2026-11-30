@@ -207,7 +207,7 @@ const TEACHER: Question[] = [
       const teaching = useTeaching();
       if (teaching.isPending) return null;
       const list = teaching.data ?? [];
-      if (!list.length) return { text: "You aren’t assigned to any subject yet. Ask the college office to add you." };
+      if (!list.length) return { text: "You aren’t assigned to any subject yet. Ask the campus office to add you." };
       const parts = list.map((s) => `${s.course_code} ${s.code} has ${plural(s.students, "student")}`);
       return { text: `You teach ${plural(list.length, "subject")}: ${parts.join("; ")}.`, link: { href: "/sections", label: "See subjects" } };
     },
@@ -256,7 +256,7 @@ const ACTION_WORDS: Record<string, string> = {
 const ADMIN: Question[] = [
   {
     id: "college",
-    ask: "How’s the college doing?",
+    ask: "How’s the campus doing?",
     useReply: () => {
       const o = useOverview();
       if (o.isPending) return null;
@@ -355,5 +355,5 @@ export const QUESTIONS_BY_ROLE: Record<Role, Question[]> = { student: STUDENT, t
 export const HELLO_BY_ROLE: Record<Role, string> = {
   student: "Tap me if you have a question.",
   teacher: "Need a hand with your classes?",
-  admin: "Want a quick look at the college?",
+  admin: "Want a quick look at the campus?",
 };

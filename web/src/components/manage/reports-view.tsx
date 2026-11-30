@@ -62,7 +62,7 @@ export function ReportsView({ department = false }: { department?: boolean }) {
           <PageTitle className="mt-1 text-large-title font-bold" text={department ? "Department report" : "Reports"} />
         </div>
         {!department && (
-          <a href={`/api/manage/reports.csv?days=${days}`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Download (Excel)</a>
+          <a href={`/api/manage/reports.csv?days=${days}`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">Download (Excel)</a>
         )}
       </header>
 
@@ -73,7 +73,7 @@ export function ReportsView({ department = false }: { department?: boolean }) {
       {report.isPending && <p className="text-body text-ink-2">Loading…</p>}
       {r && (
         <div className={`flex flex-col gap-5 transition-opacity ${report.isFetching ? "opacity-60" : ""}`}>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile label="Signed in" value={String(r.people.active.students + r.people.active.teachers + r.people.active.staff)}
               detail={`${r.people.active.students} of ${r.people.students} students · ${r.people.active.teachers} of ${r.people.teachers} teachers`} />
             <StatTile label="Notices read" value={reached ? pct(Math.round((100 * read) / reached)) : "–"}
@@ -91,14 +91,14 @@ export function ReportsView({ department = false }: { department?: boolean }) {
 
           <section aria-labelledby="activity-h" className="glass flex flex-col gap-4 rounded-card p-5">
             <h2 id="activity-h" className="text-headline font-semibold">Activity</h2>
-            <div className="grid gap-6 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               {r.activity.map((a) => (
                 <ColumnChart key={a.key} title={a.label} points={a.points} formatLabel={bucket} />
               ))}
             </div>
           </section>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <section aria-labelledby="notices-h" className="glass rounded-card p-5">
               <h2 id="notices-h" className="mb-2 text-headline font-semibold">Notices and how many were read</h2>
               {r.notices.length === 0 && <p className="text-body text-ink-2">No notices in this period.</p>}
@@ -183,7 +183,7 @@ export function ReportsView({ department = false }: { department?: boolean }) {
             </section>
           </div>
 
-          {!department && <div className="grid gap-4 sm:grid-cols-3">
+          {!department && <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatTile label="Feed" value={`${r.feed.posts} posts`}
               detail={`${r.feed.comments} comments · ${r.feed.people} ${r.feed.people === 1 ? "person" : "people"} posted`} />
             <StatTile label="Moderation" value={`${r.moderation.resolved} resolved`}

@@ -32,6 +32,8 @@ export interface Me {
     timezone: string;
     attendance_enabled: boolean;
     attendance_visible_to_students: boolean;
+    /** "two": a university roll and a class roll (affiliated colleges); "one": a single roll number. */
+    roll_numbers?: "one" | "two";
   } | null;
   roles: string[];
   /** Runs CampusVerse itself: sees the Platform console. */
@@ -257,7 +259,9 @@ export type NotificationKind =
   | "account.correction"
   | "event.update"
   | "class.rep"
-  | "class.reminder";
+  | "class.reminder"
+  | "message.direct"
+  | "sync.update";
 
 export interface AppNotification {
   id: number;

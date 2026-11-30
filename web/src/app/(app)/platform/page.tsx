@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { ChipGroup } from "@/components/chip-group";
 import { PageTitle } from "@/components/page-title";
 import { Select } from "@/components/select";
 import { apiFetch, errorDetail } from "@/lib/api";
@@ -23,6 +24,20 @@ function useZones() {
     }
     return zones.map((z) => ({ value: z, label: z.replace(/_/g, " ") }));
   }, []);
+}
+
+/** How the campus numbers its students; the admin can change it later from Sections & subjects. */
+function RollChoice({ value, onChange }: { value: "one" | "two"; onChange: (v: "one" | "two") => void }) {
+  return (
+    <div className={`${label} sm:col-span-2`}>
+      Roll numbers
+      <ChipGroup label="Roll numbers" value={value} onChange={onChange} className="self-start"
+        options={[{ value: "two", label: "University and class roll" }, { value: "one", label: "One roll number" }]} />
+      <span className="font-normal text-ink-3">
+        {value === "one" ? "A university: each student has one roll number." : "An affiliated college: the university's roll number and the college's own class roll."}
+      </span>
+    </div>
+  );
 }
 
 const domainsOf = (text: string) => text.split(/[\s,;]+/).map((d) => d.trim()).filter(Boolean);
@@ -64,14 +79,14 @@ export default function PlatformPage() {
           <PageTitle className="mt-1 text-large-title font-bold" text="Platform" />
         </div>
         <button onClick={() => { setAdding((a) => !a); setMessage(null); }} aria-expanded={adding}
-          className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent">
-          {adding ? "Close" : "Add a college"}
+          className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
+          {adding ? "Close" : "Add a campus"}
         </button>
       </header>
 
       {platform.data && (
         <div className="grid grid-cols-3 gap-3">
-          {([["Colleges", totals.colleges], ["Students", totals.students], ["Teachers", totals.teachers]] as const).map(([t, n]) => (
+          {([["Campuses", totals.colleges], ["Students", totals.students], ["Teachers", totals.teachers]] as const).map(([t, n]) => (
             <div key={t} className="glass rounded-[20px] p-4">
               <p className="text-caption font-semibold text-ink-2">{t}</p>
               <p className="text-title-1 font-bold tabular-nums">{n}</p>
@@ -109,9 +124,9 @@ export default function PlatformPage() {
         </section>
       )}
 
-      {colleges.length > 0 && <h2 className="text-title-3 font-bold">Colleges</h2>}
+      {colleges.length > 0 && <h2 className="text-title-3 font-bold">Campuses</h2>}
       {platform.isPending && me?.platform_owner && <p className="text-body text-ink-2">Loading…</p>}
-      {platform.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(platform.error, "Couldn't load the colleges.")}</p>}
+      {platform.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(platform.error, "Couldn't load the campuses.")}</p>}
 
       <ul className="flex flex-col gap-4">
         {colleges.map((c) => <CollegeCard key={c.id} college={c} onMessage={setMessage} />)}
@@ -127,13 +142,14 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
   const [f, setF] = useState({ name: request?.college_name ?? "", short_name: "", timezone: "Asia/Karachi",
     domains: request?.email_domain ?? "", admin_email: request?.contact_email ?? "",
     admin_first_name: first ?? "", admin_last_name: rest.join(" ") });
+  const [rolls, setRolls] = useState<"one" | "two">("two");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!f.name.trim()) return setError("Enter the college's name.");
+    if (!f.name.trim()) return setError("Enter the campus's name.");
     if (!f.admin_email.trim() || !f.admin_first_name.trim()) return setError("Enter the first admin's name and email.");
     setBusy(true);
     setError(null);
@@ -142,29 +158,29 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
         method: "POST",
         body: JSON.stringify({ name: f.name, short_name: f.short_name, timezone: f.timezone,
           email_domains: domainsOf(f.domains), admin_email: f.admin_email,
-          admin_first_name: f.admin_first_name, admin_last_name: f.admin_last_name }),
+          admin_first_name: f.admin_first_name, admin_last_name: f.admin_last_name, roll_numbers: rolls }),
       });
       await queryClient.invalidateQueries({ queryKey: ["platform"] });
       onDone(`${f.name.trim()} is added. ${f.admin_email.trim()} has an email with a link to set their password.`);
     } catch (err) {
-      setError(errorDetail(err, "Couldn't add the college."));
+      setError(errorDetail(err, "Couldn't add the campus."));
       setBusy(false);
     }
   }
 
   return (
     <form onSubmit={submit} noValidate className={`arrive flex flex-col gap-4 rounded-card p-6 ${request ? "bg-fill" : "glass"}`}
-      aria-label={request ? `Approve ${request.college_name}` : "Add a college"}>
+      aria-label={request ? `Approve ${request.college_name}` : "Add a campus"}>
       <div>
-        <h2 className="text-headline font-semibold">{request ? "Approve and set up" : "Add a college"}</h2>
+        <h2 className="text-headline font-semibold">{request ? "Approve and set up" : "Add a campus"}</h2>
         <p className="text-footnote text-ink-2">
           It starts empty. Its first admin gets an email to set a password, then adds their people, subjects and
           timetable from Manage.
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className={`${label} sm:col-span-2`}>
-          College name
+          Campus name
           <input value={f.name} onChange={(e) => set("name")(e.target.value)} className={field} placeholder="Government College of Science, Faisalabad" />
         </label>
         <label className={label}>
@@ -178,8 +194,9 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
         <label className={`${label} sm:col-span-2`}>
           Email domains
           <input value={f.domains} onChange={(e) => set("domains")(e.target.value)} className={field} placeholder="college.edu.pk" />
-          <span className="font-normal text-ink-3">Optional, for your reference only: email never decides who belongs to which college. Separate several with commas.</span>
+          <span className="font-normal text-ink-3">Optional, for your reference only: email never decides who belongs to which campus. Separate several with commas.</span>
         </label>
+        <RollChoice value={rolls} onChange={setRolls} />
         <p className="text-footnote font-semibold text-ink sm:col-span-2">First admin</p>
         <label className={label}>
           First name
@@ -199,7 +216,7 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
       <div className="flex justify-end gap-3">
         <button type="button" onClick={() => onDone()} className="press h-11 rounded-full bg-fill-strong px-5 text-body font-semibold">Cancel</button>
         <button type="submit" disabled={busy} className="press h-11 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60">
-          {busy ? "Adding…" : request ? "Approve, add college and invite admin" : "Add college and invite admin"}
+          {busy ? "Adding…" : request ? "Approve, add campus and invite admin" : "Add campus and invite admin"}
         </button>
       </div>
     </form>
@@ -229,9 +246,9 @@ function RequestCard({ request: r, onMessage }: { request: CollegeRequest; onMes
         </div>
         <div className="flex gap-2">
           <button onClick={() => setPanel((p) => (p === "approve" ? null : "approve"))} aria-expanded={panel === "approve"}
-            className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent">Approve</button>
+            className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent max-sm:h-11">Approve</button>
           <button onClick={() => setPanel((p) => (p === "decline" ? null : "decline"))} aria-expanded={panel === "decline"}
-            className="press h-9 rounded-full bg-fill-strong px-4 text-footnote font-semibold text-danger-ink">Decline</button>
+            className="press h-9 rounded-full bg-fill-strong px-4 text-footnote font-semibold text-danger-ink max-sm:h-11">Decline</button>
         </div>
       </div>
       {panel === "approve" && <AddCollege request={r} onDone={done} />}
@@ -243,7 +260,7 @@ function RequestCard({ request: r, onMessage }: { request: CollegeRequest; onMes
           <label className={label}>
             Reason, sent to them (optional)
             <input value={reason} onChange={(e) => setReason(e.target.value)} className={field} maxLength={300}
-              placeholder="We're only taking colleges in Lahore for now." />
+              placeholder="We're only taking campuses in Lahore for now." />
           </label>
         </PanelShell>
       )}
@@ -290,7 +307,7 @@ function Usage({ college: c }: { college: College }) {
     ]],
   ];
   return (
-    <div className="arrive grid gap-3 rounded-row bg-fill p-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="arrive grid grid-cols-1 gap-3 rounded-row bg-fill p-4 sm:grid-cols-2 lg:grid-cols-4">
       {groups.map(([title, rows]) => (
         <dl key={title} className="flex flex-col gap-1">
           <p className="mb-0.5 text-caption font-semibold uppercase tracking-wide text-ink-3">{title}</p>
@@ -339,7 +356,7 @@ function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (
           <h2 className="flex flex-wrap items-center gap-2 text-title-3 font-bold">
             {c.name}
             {c.short_name && <span className="text-body font-semibold text-ink-3">{c.short_name}</span>}
-            {c.yours && <span className="rounded-full bg-accent/12 px-2 py-0.5 text-caption font-semibold text-accent-ink">Your college</span>}
+            {c.yours && <span className="rounded-full bg-accent/12 px-2 py-0.5 text-caption font-semibold text-accent-ink">Your campus</span>}
             <span className={`rounded-full px-2 py-0.5 text-caption font-semibold ${c.active ? "bg-success/15 text-success-ink" : "bg-warning/18 text-ink"}`}>
               {c.active ? "Active" : "Paused"}
             </span>
@@ -370,12 +387,12 @@ function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (
           <span className="text-ink-3"> · {seen}</span>
         </p>
         <div className="flex flex-wrap gap-2">
-          <button onClick={() => toggle("usage")} aria-expanded={panel === "usage"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Usage</button>
-          <button onClick={() => toggle("edit")} aria-expanded={panel === "edit"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Edit details</button>
-          <button onClick={() => toggle("limit")} aria-expanded={panel === "limit"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">
+          <button onClick={() => toggle("usage")} aria-expanded={panel === "usage"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">Usage</button>
+          <button onClick={() => toggle("edit")} aria-expanded={panel === "edit"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">Edit details</button>
+          <button onClick={() => toggle("limit")} aria-expanded={panel === "limit"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">
             {c.student_limit ? `Limit ${c.student_limit}` : "Student limit"}
           </button>
-          <button onClick={() => toggle("admin")} aria-expanded={panel === "admin"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Add an admin</button>
+          <button onClick={() => toggle("admin")} aria-expanded={panel === "admin"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">Add an admin</button>
           {!c.yours && (
             <button onClick={() => toggle("pause")} aria-expanded={panel === "pause"}
               className={`press h-9 rounded-full px-3.5 text-footnote font-semibold ${c.active ? "text-danger-ink" : "bg-success/15 text-success-ink"}`}>
@@ -423,7 +440,7 @@ function PanelShell({ title, children, error, busy, action, onCancel, onSubmit, 
       {children}
       {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">Cancel</button>
+        <button type="button" onClick={onCancel} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">Cancel</button>
         <button type="submit" disabled={busy}
           className={`press h-10 rounded-full px-4 text-footnote font-semibold disabled:opacity-60 ${danger ? "bg-danger text-white" : "bg-accent text-on-accent"}`}>
           {busy ? "Saving…" : action}
@@ -439,16 +456,18 @@ function EditCollege({ college: c, onDone }: { college: College; onDone: (m?: st
   const [short, setShort] = useState(c.short_name);
   const [zone, setZone] = useState(c.timezone);
   const [domains, setDomains] = useState(c.email_domains.join(", "));
+  const [rolls, setRolls] = useState<"one" | "two">(c.roll_numbers ?? "two");
   const { busy, error, call } = useCall(onDone);
   return (
     <PanelShell title="Edit details" busy={busy} error={error} action="Save" onCancel={() => onDone()}
       onSubmit={() => call(`/api/platform/colleges/${c.id}`, "PUT",
-        { name, short_name: short, timezone: zone, email_domains: domainsOf(domains) }, `${name} is updated.`, "Couldn't save.")}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className={`${label} sm:col-span-2`}>College name<input value={name} onChange={(e) => setName(e.target.value)} className={field} /></label>
+        { name, short_name: short, timezone: zone, email_domains: domainsOf(domains), roll_numbers: rolls }, `${name} is updated.`, "Couldn't save.")}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className={`${label} sm:col-span-2`}>Campus name<input value={name} onChange={(e) => setName(e.target.value)} className={field} /></label>
         <label className={label}>Short name<input value={short} onChange={(e) => setShort(e.target.value)} className={field} maxLength={32} /></label>
         <label className={label}>Time zone<Select value={zone} onChange={setZone} label="Time zone" className={field} options={zones} /></label>
         <label className={`${label} sm:col-span-2`}>Email domains<input value={domains} onChange={(e) => setDomains(e.target.value)} className={field} placeholder="college.edu.pk" /></label>
+        <RollChoice value={rolls} onChange={setRolls} />
       </div>
     </PanelShell>
   );
@@ -463,8 +482,8 @@ function AddAdmin({ college: c, onDone }: { college: College; onDone: (m?: strin
     <PanelShell title={`Add an admin to ${c.short_name || c.name}`} busy={busy} error={error} action="Invite admin" onCancel={() => onDone()}
       onSubmit={() => call(`/api/platform/colleges/${c.id}/admins`, "POST", { email, first_name: first, last_name: last },
         `${email.trim()} is invited as an admin of ${c.name}.`, "Couldn't add the admin.")}>
-      <p className="text-footnote text-ink-2">A new account for this college; they get an email to set a password.</p>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <p className="text-footnote text-ink-2">A new account for this campus; they get an email to set a password.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className={label}>First name<input value={first} onChange={(e) => setFirst(e.target.value)} className={field} /></label>
         <label className={label}>Last name<input value={last} onChange={(e) => setLast(e.target.value)} className={field} /></label>
         <label className={label}>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} autoComplete="off" /></label>
@@ -485,7 +504,7 @@ function PauseCollege({ college: c, onDone }: { college: College; onDone: (m?: s
     );
   }
   return (
-    <PanelShell title={`Pause ${c.name}?`} busy={busy} error={error} action="Pause college" danger onCancel={() => onDone()}
+    <PanelShell title={`Pause ${c.name}?`} busy={busy} error={error} action="Pause campus" danger onCancel={() => onDone()}
       onSubmit={() => call(`/api/platform/colleges/${c.id}/pause`, "POST", { paused: true, reason }, `${c.name} is paused.`, "Couldn't pause it.")}>
       <p className="text-footnote text-ink-2">
         All {c.people} people are signed out and can&apos;t sign in until you resume it. Nothing is deleted.

@@ -39,7 +39,7 @@ export default function PeoplePage() {
           <PageTitle className="mt-1 text-large-title font-bold" text="People" />
         </div>
         <span className="flex flex-wrap items-center gap-2">
-        <a href={`/api/manage/people.csv${kind ? `?kind=${kind}` : ""}`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">
+        <a href={`/api/manage/people.csv${kind ? `?kind=${kind}` : ""}`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11">
           Download (Excel)
         </a>
         <button
@@ -82,6 +82,7 @@ export default function PeoplePage() {
 }
 
 function InviteForm({ onDone }: { onDone: () => void }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [first, setFirst] = useState("");
@@ -119,7 +120,7 @@ function InviteForm({ onDone }: { onDone: () => void }) {
           any sections, subjects or roles; assign those separately.
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
           Email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field}
@@ -143,15 +144,17 @@ function InviteForm({ onDone }: { onDone: () => void }) {
         </label>
         {kind === "student" && (
           <>
+            {!oneNumber && (
+              <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
+                College roll number
+                <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={field}
+                  inputMode="numeric" placeholder="503" />
+              </label>
+            )}
             <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
-              College roll number
-              <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={field}
-                inputMode="numeric" placeholder="503" />
-            </label>
-            <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
-              University roll number
+              {oneNumber ? "Roll number" : "University roll number"}
               <input value={uniRoll} onChange={(e) => setUniRoll(e.target.value)} className={field}
-                inputMode="numeric" placeholder="126201" />
+                inputMode={oneNumber ? "text" : "numeric"} placeholder={oneNumber ? "BSCS-F23-045" : "126201"} />
             </label>
           </>
         )}
@@ -173,6 +176,7 @@ function InviteForm({ onDone }: { onDone: () => void }) {
 function PersonRow({ person: p }: { person: ManagedPerson }) {
   const queryClient = useQueryClient();
   const me = useMe().data;
+  const oneNumber = me?.institution?.roll_numbers === "one";
   const departments = useDepartments();
   const [mode, setMode] = useState<"idle" | "role" | "deactivate" | "edit" | "reset">("idle");
   const [resetLink, setResetLink] = useState<string | null>(null);
@@ -218,7 +222,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
                 <button
                   onClick={() => run(`/api/manage/roles/${r.id}`, { method: "DELETE" })}
                   aria-label={`Remove ${roleLabel[r.role] ?? r.role} role from ${p.name}`}
-                  className="grid size-4 place-items-center rounded-full hover:bg-accent/20"
+                  className="relative grid size-4 place-items-center rounded-full after:absolute after:-inset-[14px] after:content-[''] hover:bg-accent/20"
                 >
                   ×
                 </button>
@@ -226,23 +230,23 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
             ))}
           </span>
           <span className="block text-footnote text-ink-2">
-            {p.college_roll ? `Roll ${p.college_roll} · ` : ""}{p.email} · {p.sections} {p.sections === 1 ? "subject" : "subjects"} ·{" "}
+            {oneNumber ? (p.external_id ? `Roll ${p.external_id} · ` : "") : p.college_roll ? `Roll ${p.college_roll} · ` : ""}{p.email} · {p.sections} {p.sections === 1 ? "subject" : "subjects"} ·{" "}
             {p.last_login ? `last signed in ${relativeTime(p.last_login)}` : "never signed in"}
           </span>
         </span>
         <span className="flex flex-wrap gap-2 text-footnote font-semibold">
           {p.invited && p.is_active && (
             <button onClick={() => run(`/api/manage/people/${p.id}/resend-invite`, undefined, "Invite sent again.")}
-              className="press rounded-full bg-fill-strong px-3 py-1.5">
+              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
               Resend invite
             </button>
           )}
           <button onClick={() => setMode(mode === "edit" ? "idle" : "edit")} aria-expanded={mode === "edit"}
-            className="press rounded-full bg-fill-strong px-3 py-1.5">
+            className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
             Edit
           </button>
           <button onClick={() => setMode(mode === "role" ? "idle" : "role")} aria-expanded={mode === "role"}
-            className="press rounded-full bg-fill-strong px-3 py-1.5">
+            className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
             Add role
           </button>
           {!p.invited && p.is_active && (
@@ -257,7 +261,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
                   setError(errorDetail(err, "Couldn't make a reset link. Try again."));
                 }
               }}
-              className="press rounded-full bg-fill-strong px-3 py-1.5"
+              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11"
             >
               Reset password
             </button>
@@ -265,18 +269,18 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
           {p.two_step && (
             <button
               onClick={() => run(`/api/manage/people/${p.id}/reset-two-step`, undefined, "Two-step sign-in is off. They can set it up again from Profile.")}
-              className="press rounded-full bg-fill-strong px-3 py-1.5"
+              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11"
             >
               Reset two-step
             </button>
           )}
           {p.id !== me?.id &&
             (p.is_active ? (
-              <button onClick={() => setMode("deactivate")} className="press rounded-full px-3 py-1.5 text-danger-ink hover:bg-danger/10">
+              <button onClick={() => setMode("deactivate")} className="press rounded-full px-3 py-1.5 text-danger-ink hover:bg-danger/10 inline-flex items-center justify-center max-sm:min-h-11">
                 Deactivate
               </button>
             ) : (
-              <button onClick={() => run(`/api/manage/people/${p.id}/reactivate`)} className="press rounded-full bg-fill-strong px-3 py-1.5">
+              <button onClick={() => run(`/api/manage/people/${p.id}/reactivate`)} className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
                 Reactivate
               </button>
             ))}
@@ -296,7 +300,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
               className="h-9 min-w-0 flex-1 rounded-full bg-[var(--cv-bg)] px-3 font-mono text-caption outline-none" />
             <button
               onClick={() => navigator.clipboard?.writeText(resetLink).then(() => setNotice("Link copied."))}
-              className="press rounded-full bg-accent px-3 py-1.5 font-semibold text-on-accent"
+              className="press rounded-full bg-accent px-3 py-1.5 font-semibold text-on-accent inline-flex items-center justify-center max-sm:min-h-11"
             >
               Copy
             </button>
@@ -311,7 +315,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
             {p.name} will be signed out and can&apos;t sign in until reactivated. Their work and messages stay.
           </span>
           <button onClick={() => run(`/api/manage/people/${p.id}/deactivate`)}
-            className="press rounded-full bg-danger px-3 py-1.5 font-semibold text-on-accent">
+            className="press rounded-full bg-danger px-3 py-1.5 font-semibold text-on-accent inline-flex items-center justify-center max-sm:min-h-11">
             Deactivate
           </button>
           <button onClick={() => setMode("idle")} className="font-semibold">Cancel</button>
@@ -375,6 +379,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
 
 /** Fix someone's details: names, email, student/teacher/staff and their roll numbers. */
 function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (message?: string) => void }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const queryClient = useQueryClient();
   const [first, setFirst] = useState(p.first_name);
   const [last, setLast] = useState(p.last_name);
@@ -405,7 +410,7 @@ function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (mes
 
   const input = `${field} bg-[var(--cv-bg)]`;
   return (
-    <form onSubmit={save} className="mt-3 grid gap-3 rounded-row bg-fill p-3 sm:grid-cols-2">
+    <form onSubmit={save} className="mt-3 grid grid-cols-1 gap-3 rounded-row bg-fill p-3 sm:grid-cols-2">
       <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
         First name
         <input value={first} onChange={(e) => setFirst(e.target.value)} className={input} required />
@@ -418,13 +423,15 @@ function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (mes
         Email (they sign in with it)
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={input} required />
       </label>
+      {!oneNumber && (
+        <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
+          College roll number
+          <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={input}
+            inputMode="numeric" placeholder="503" />
+        </label>
+      )}
       <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
-        College roll number
-        <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={input}
-          inputMode="numeric" placeholder="503" />
-      </label>
-      <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
-        University roll number
+        {oneNumber ? "Roll number" : "University roll number"}
         <input value={externalId} onChange={(e) => setExternalId(e.target.value)} className={input} />
       </label>
       <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">

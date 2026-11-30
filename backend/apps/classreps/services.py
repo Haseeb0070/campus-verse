@@ -238,11 +238,34 @@ def without_approval(teacher) -> bool:
     return bool(s and s.without_approval)
 
 
+def reps_mark_themselves(teacher) -> bool:
+    s = TeacherRepSetting.objects.filter(teacher=teacher).first()
+    return bool(s and s.reps_mark_themselves)
+
+
 def set_without_approval(teacher, value: bool) -> None:
-    TeacherRepSetting.objects.update_or_create(teacher=teacher,
-                                               defaults={"without_approval": value})
-    audit.record(actor=teacher, action="classrep.setting", target=teacher,
-                 changes={"without_approval": value})
+    set_rep_setting(teacher, without_approval=value)
+
+
+def set_rep_setting(teacher, **values) -> None:
+    """Saves a teacher's CR/GR choices (`without_approval`, `reps_mark_themselves`)."""
+    values = {k: bool(v) for k, v in values.items()
+              if k in ("without_approval", "reps_mark_themselves") and v is not None}
+    if not values:
+        return
+    TeacherRepSetting.objects.update_or_create(teacher=teacher, defaults=values)
+    audit.record(actor=teacher, action="classrep.setting", target=teacher, changes=values)
+
+
+def may_mark_themselves(section: Section) -> bool:
+    """A CR/GR may mark their own attendance only when every teacher of the subject allows it."""
+    teachers = teacher_ids(section)
+    if not teachers:
+        return False
+    allowing = set(TeacherRepSetting.objects.filter(
+        teacher_id__in=teachers, reps_mark_themselves=True
+    ).values_list("teacher_id", flat=True))
+    return allowing == teachers
 
 
 def unblock(teacher, rep_id: int) -> None:
@@ -321,6 +344,7 @@ def request_change(rep, *, meeting, day: date, action: str, new_date: date | Non
                                  action__in=[Action.CANCEL, Action.SHIFT],
                                  stage__in=[Stage.CR_APPROVAL, Stage.TEACHER_APPROVAL]).exists():
         raise ValidationError("A request for this lecture is already waiting.")
+    _no_change_yet(meeting, day)
 
     req = RepRequest.objects.create(
         institution_id=section.institution_id, requester=rep, role=role, meeting=meeting,
@@ -368,8 +392,20 @@ def _after_cr(req: RepRequest) -> None:
               "Did you know about it?", "applied")
 
 
+def _no_change_yet(meeting, day: date) -> None:
+    """A CR/GR doesn't override a change already made to this lecture (the teacher's own move,
+    or another request's): the teacher decides what happens to it."""
+    from apps.scheduling.models import ScheduleChange
+
+    if ScheduleChange.objects.filter(meeting=meeting, date=day).exists():
+        raise ValidationError("This lecture was already changed. Ask the teacher if it needs to "
+                              "change again.")
+
+
 def _apply(req: RepRequest) -> None:
     from apps.scheduling.services import change_class
+
+    _no_change_yet(req.meeting, req.date)  # the teacher may have changed it while it waited
 
     note = f"{req.note} (on {req.role.upper()} call)".strip() if req.note else \
         f"On {req.role.upper()} call"
@@ -384,18 +420,47 @@ def _apply(req: RepRequest) -> None:
     req.save(update_fields=["change", "stage", "updated_at"])
 
 
-def rep_took_attendance(rep, section: Section, session) -> RepRequest | None:
-    """Called after a CR/GR saves attendance: tell the teacher, or hold it for their approval."""
+def attendance_version(session) -> str:
+    """A short fingerprint of a register's marks, so a teacher approves the marks they saw."""
+    import hashlib
+
+    if session is None:
+        return ""
+    # .all() so a prefetched list (the requests page) costs no extra query.
+    marks = sorted((r.student_id, r.status, r.note) for r in session.records.all())
+    return hashlib.sha256(repr(marks).encode()).hexdigest()[:16]
+
+
+def staff_saved_attendance(user, session) -> None:
+    """A teacher or coordinator saved this register: it counts, and a CR/GR request waiting on it
+    is settled (the teacher has looked at it and vouched for it)."""
+    if not session.confirmed:
+        session.confirmed = True
+        session.save(update_fields=["confirmed", "updated_at"])
+    RepRequest.objects.filter(
+        attendance_session=session, action=Action.ATTENDANCE, stage=Stage.TEACHER_APPROVAL,
+    ).update(stage=Stage.APPLIED, decided_by=user, decided_at=timezone.now(),
+             updated_at=timezone.now())
+
+
+def rep_took_attendance(rep, section: Section, session, changed: bool = False
+                        ) -> RepRequest | None:
+    """Called after a CR/GR saves attendance: tell the teacher, or hold it for their approval.
+
+    Changing a register again (`changed`) asks again: a register the teacher already approved
+    goes back to waiting, so marks never change behind the teacher's back."""
     role = rep_role(rep, section)
     if role is None:
         return None
     if is_blocked(rep, section):
         raise PermissionDenied("This subject's teacher has taken back your CR/GR rights for "
                                "their lectures.")
-    req = RepRequest.objects.filter(attendance_session=session,
-                                    action=Action.ATTENDANCE).first()
+    req = (RepRequest.objects.select_for_update()
+           .filter(attendance_session=session, action=Action.ATTENDANCE).first())
     if req is not None:
-        return req  # edits to the same sheet don't ask again
+        if changed:
+            _rep_changed_attendance(req, section, session, role)
+        return req
     req = RepRequest.objects.create(
         institution_id=section.institution_id, requester=rep, role=role,
         meeting_id=session.meeting_id, section=section, date=session.date,
@@ -412,6 +477,33 @@ def rep_took_attendance(rep, section: Section, session) -> RepRequest | None:
         _tell(teacher_ids(section), req, f"Attendance taken on {role.upper()} call",
               f"{_who(req)} took attendance for {_label(req)}. Did you know about it?", "applied")
     return req
+
+
+def _rep_changed_attendance(req: RepRequest, section: Section, session, role: str) -> None:
+    now = timezone.now()
+    tag = f"changed-{now:%Y%m%d%H%M%S%f}"
+    if needs_approval(section):
+        session.confirmed = False
+        session.save(update_fields=["confirmed", "updated_at"])
+        req.stage, req.decided_by, req.decided_at = Stage.TEACHER_APPROVAL, None, None
+        req.save(update_fields=["stage", "decided_by", "decided_at", "updated_at"])
+        _tell(teacher_ids(section), req, f"Approve again? {_who(req)} changed attendance",
+              f"{_label(req)}. The changed marks count once you approve them.", tag)
+    else:
+        req.teacher_reply, req.decided_by, req.decided_at = "", None, None
+        req.save(update_fields=["teacher_reply", "decided_by", "decided_at", "updated_at"])
+        _tell(teacher_ids(section), req, f"Attendance changed on {role.upper()} call",
+              f"{_who(req)} changed attendance for {_label(req)}. Did you know about it?", tag)
+    audit.record(actor=req.requester, action="classrep.attendance_changed", target=req,
+                 changes={"session": session.pk})
+
+
+def _drop_rep_register(req: RepRequest) -> None:
+    """Undo a CR/GR's register. Only a register the CR/GR took is removed: never one a teacher
+    or coordinator took."""
+    session = req.attendance_session
+    if session is not None and session.taken_by_id == req.requester_id:
+        session.delete()
 
 
 @transaction.atomic
@@ -432,7 +524,9 @@ def cr_decide(cr, req: RepRequest, approve: bool) -> RepRequest:
 
 
 @transaction.atomic
-def teacher_decide(teacher, req: RepRequest, approve: bool) -> RepRequest:
+def teacher_decide(teacher, req: RepRequest, approve: bool,
+                   version: str | None = None) -> RepRequest:
+    req = RepRequest.objects.select_for_update().get(pk=req.pk)
     if req.stage != Stage.TEACHER_APPROVAL:
         raise ValidationError("This request isn't waiting for approval.")
     if teacher.pk not in teacher_ids(req.section):
@@ -442,12 +536,16 @@ def teacher_decide(teacher, req: RepRequest, approve: bool) -> RepRequest:
         expire(req)
         raise ValidationError(
             "Too late: changes have to be approved 15 minutes before the lecture.")
+    if (approve and version and req.action == Action.ATTENDANCE
+            and version != attendance_version(req.attendance_session)):
+        raise ValidationError("The marks changed since you opened this. Look at them again "
+                              "before approving.")
     req.decided_by, req.decided_at = teacher, timezone.now()
     if not approve:
         req.stage = Stage.DECLINED
         req.save(update_fields=["stage", "decided_by", "decided_at", "updated_at"])
-        if req.action == Action.ATTENDANCE and req.attendance_session_id:
-            req.attendance_session.delete()
+        if req.action == Action.ATTENDANCE:
+            _drop_rep_register(req)
         _tell([req.requester_id], req, f"{teacher.get_full_name()} said no", _label(req), "no")
         return req
     req.save(update_fields=["decided_by", "decided_at", "updated_at"])
@@ -479,9 +577,10 @@ def teacher_reply(teacher, req: RepRequest, known: bool) -> RepRequest:
     if known:
         return req
     if req.action == Action.ATTENDANCE:
-        if req.attendance_session_id:
-            req.attendance_session.delete()
-    elif req.change_id:
+        _drop_rep_register(req)
+    elif req.change_id and req.change.created_by_id == req.requester_id:
+        # Only the CR/GR's own change is undone: if the teacher changed the lecture since,
+        # theirs stays.
         from apps.notifications.services import _section_people
 
         course = req.section.offering.course
@@ -529,7 +628,8 @@ def expire_overdue() -> int:
 def visible_requests(user):
     """Teachers: their subjects'. CR/GR: their own, plus GR cancellations a CR can decide."""
     qs = RepRequest.objects.filter(institution_id=user.institution_id).select_related(
-        "requester", "meeting", "section__offering__course", "decided_by")
+        "requester", "meeting", "section__offering__course", "decided_by"
+    ).prefetch_related("attendance_session__records")  # for each request's marks version
     taught = TeacherAssignment.objects.filter(teacher=user).values_list("section_id", flat=True)
     cr_sections = [sid for sid, role in rep_sections(user).items() if role == ClassRep.Role.CR]
     from django.db.models import Q

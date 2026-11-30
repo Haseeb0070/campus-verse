@@ -74,7 +74,7 @@ def test_details_are_checked(client, campus, owner):
     gmail = post(client, f"{URL}/colleges", NEW | {"email_domains": ["gmail.com"]})
     assert gmail.status_code == 422 and "public mail" in gmail.json()["detail"]
     existing = post(client, f"{URL}/colleges", NEW | {"admin_email": campus.ayesha.email})
-    assert existing.status_code == 422 and "one college per account" in existing.json()["detail"]
+    assert existing.status_code == 422 and "one campus per account" in existing.json()["detail"]
     zone = post(client, f"{URL}/colleges", NEW | {"timezone": "Mars/Base"})
     assert zone.status_code == 422
     assert not Institution.objects.filter(name="Punjab Science College").exists()
