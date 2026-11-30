@@ -78,8 +78,16 @@ Android delivers pushes through Firebase, so a build that should receive them ne
 
 1. An Expo account and project: `npx eas-cli@latest init` writes `expo.extra.eas.projectId` into
    `app.json`.
-2. A Firebase project with an Android app for `pk.campusverse.app`: put its
-   `google-services.json` in `mobile/` and set `expo.android.googleServicesFile` to it.
+2. A Firebase project with an Android app for `pk.campusverse.app`, and its
+   `google-services.json`. The file is kept off git (`.gitignore`); `app.config.ts` picks it up:
+   - local builds: put it in `mobile/google-services.json` (download it again from the Firebase
+     console, Project settings → Your apps, if you don't have it);
+   - EAS builds: store it once as a file variable,
+     `npx eas-cli@latest env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret --environment production --environment preview --environment development`.
+
+   Its API key ships inside every app build, so it isn't a password, but restrict it in Google
+   Cloud Console (Credentials → the Android key): Android apps only, for `pk.campusverse.app`
+   and your signing SHA-1, and only the Firebase Cloud Messaging and Installations APIs.
 3. The Firebase service-account key uploaded to Expo: `npx eas-cli@latest credentials`
    (Android → push notifications, FCM V1).
 
@@ -142,4 +150,5 @@ npx eas-cli@latest build --platform android
 npx eas-cli@latest build --platform ios
 ```
 
-EAS keeps its own copy of the signing key. The bundle ID is `pk.campusverse.app` in `app.json`.
+EAS keeps its own copy of the signing key, and gets `google-services.json` from the
+`GOOGLE_SERVICES_JSON` file variable (see push notifications above). The bundle ID is `pk.campusverse.app` in `app.json`.
