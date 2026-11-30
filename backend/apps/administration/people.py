@@ -87,13 +87,21 @@ def _clean_roll(institution_id: int, college_roll: str, person=None) -> str:
     return roll
 
 
+def _one_number(institution_id: int) -> bool:
+    from apps.academic.models import Institution
+    from apps.academic.rolls import one_number
+
+    return one_number(Institution.objects.filter(pk=institution_id).first())
+
+
 def _clean_id(institution_id: int, external_id: str, person=None) -> str:
     ext = (external_id or "").strip()
     others = User.objects.filter(institution_id=institution_id, external_id=ext)
     if person is not None:
         others = others.exclude(pk=person.pk)
     if ext and others.exists():
-        raise ValidationError("Someone else already has that university roll number.")
+        which = "roll number" if _one_number(institution_id) else "university roll number"
+        raise ValidationError(f"Someone else already has that {which}.")
     return ext
 
 
@@ -119,7 +127,8 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
     if not first_name:
         raise ValidationError("Enter a first name.")
     external_id = _clean_id(admin.institution_id, external_id)
-    college_roll = _clean_roll(admin.institution_id, college_roll)
+    college_roll = ("" if _one_number(admin.institution_id)
+                    else _clean_roll(admin.institution_id, college_roll))
 
     # The kind only describes the person; it never grants admin or teaching rights by itself.
     user = User.objects.create_user(
@@ -229,7 +238,8 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
     if not first_name:
         raise ValidationError("Enter a first name.")
     external_id = _clean_id(person.institution_id, external_id, person)
-    if college_roll is None:
+    if college_roll is None or _one_number(person.institution_id):
+        # Not sent (older apps), or hidden at a college with one roll number: kept as it is.
         college_roll = person.college_roll
     college_roll = _clean_roll(person.institution_id, college_roll, person)
 

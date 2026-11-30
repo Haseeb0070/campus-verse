@@ -26,6 +26,8 @@ export interface Me {
     timezone: string;
     attendance_enabled: boolean;
     attendance_visible_to_students: boolean;
+    /** "two": a university roll and a class roll (affiliated colleges); "one": a single roll number. */
+    roll_numbers?: "one" | "two";
   } | null;
   roles: string[];
   sections: {

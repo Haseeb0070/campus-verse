@@ -6,7 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { DatePicker, todayIso } from "@/components/date-picker";
 import { Select } from "@/components/select";
 import { apiFetch, errorDetail } from "@/lib/api";
-import { markLabels, matchStudents, useReport, useSheet } from "@/lib/attendance";
+import { markLabels, matchStudents, rollLine, useReport, useSheet } from "@/lib/attendance";
 import type { Mark, Sheet } from "@/lib/attendance";
 import { formatDay, formatTime, relativeTime } from "@/lib/format";
 import { useMe, useTeaching, useTimetable } from "@/lib/queries";
@@ -26,6 +26,7 @@ const field =
 function Roster({ sheet, onSaved, onOpenOther }: {
   sheet: Sheet; onSaved: (s: Sheet) => void; onOpenOther: (meetingId: number | null) => void;
 }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   // Everyone starts present; the teacher only taps the exceptions.
   const initial = () => Object.fromEntries(sheet.marks.map((m) => [m.student_id, m.status ?? "present"])) as Record<number, Mark>;
   const [marks, setMarks] = useState<Record<number, Mark>>(initial);
@@ -80,10 +81,8 @@ function Roster({ sheet, onSaved, onOpenOther }: {
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-fill-strong text-caption font-semibold">{m.initials}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-body font-semibold">{m.name}</span>
-              {(m.college_roll || m.university_roll) && (
-                <span className="block text-footnote text-ink-2 tabular-nums">
-                  {[m.college_roll && `Roll ${m.college_roll}`, m.university_roll && `Uni ${m.university_roll}`].filter(Boolean).join(" · ")}
-                </span>
+              {rollLine(m, oneNumber) && (
+                <span className="block text-footnote text-ink-2 tabular-nums">{rollLine(m, oneNumber)}</span>
               )}
             </span>
             <span role="radiogroup" aria-label={`${m.name}`} className="flex rounded-full bg-fill p-0.5">
@@ -151,12 +150,13 @@ function Roster({ sheet, onSaved, onOpenOther }: {
 }
 
 /**
- * Marks many students at once from what's typed: college rolls, university rolls or names. The usual
+ * Marks many students at once from what's typed: roll numbers (whole or short) or names. The usual
  * way a register is called: everyone present, then type the absentees (or call out who's here).
  */
 function QuickMark({ sheet, onApply }: {
   sheet: Sheet; onApply: (ids: number[], mark: Mark, restTo?: Mark) => void;
 }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const [text, setText] = useState("");
   const [result, setResult] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -177,18 +177,18 @@ function QuickMark({ sheet, onApply }: {
     const picked = sheet.marks.filter((m) => found.ids.includes(m.student_id));
     setResult(onlyThese
       ? `${picked.length} present, the other ${sheet.marks.length - picked.length} absent.`
-      : `${picked.length} marked ${markLabels[mark].toLowerCase()}: ${picked.map((m) => m.college_roll || m.name).join(", ")}.`);
+      : `${picked.length} marked ${markLabels[mark].toLowerCase()}: ${picked.map((m) => m.college_roll || m.university_roll || m.name).join(", ")}.`);
     if (!issues) setText("");
   }
 
   return (
     <div className="flex flex-col gap-2 rounded-row bg-fill p-3">
       <label htmlFor="quick-mark" className="text-footnote font-semibold text-ink-2">
-        Quick mark by college roll, university roll or name
+        {oneNumber ? "Quick mark by roll number or name" : "Quick mark by college roll, university roll or name"}
       </label>
       <input id="quick-mark" value={text} onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply("absent"); } }}
-        placeholder="503 507 512, or 126201, or Ali Raza, Hamza"
+        placeholder={oneNumber ? "45 47 52, or BSCS-F23-045, or Ali Raza, Hamza" : "503 507 512, or 126201, or Ali Raza, Hamza"}
         className="h-11 w-full rounded-control border border-divider bg-transparent px-3 text-body outline-none focus:border-accent" />
       <div className="flex flex-wrap gap-2">
         <button onClick={() => apply("absent")} className="press h-9 rounded-full bg-danger/12 px-3.5 text-footnote font-semibold text-danger-ink">
@@ -206,7 +206,7 @@ function QuickMark({ sheet, onApply }: {
       </div>
       {result && <p aria-live="polite" className="text-footnote text-ink-2">{result}</p>}
       {problem && <p role="alert" className="text-footnote text-danger-ink">{problem}</p>}
-      <p className="text-caption text-ink-3">Separate with spaces or commas. A range like 503-520 works for college rolls. Enter marks absent. Nothing is saved until you press Save.</p>
+      <p className="text-caption text-ink-3">Separate with spaces or commas. {oneNumber ? "The end of a roll number is enough (45 for BSCS-F23-045), and a range like 40-52 works too." : "A range like 503-520 works for college rolls."} Enter marks absent. Nothing is saved until you press Save.</p>
     </div>
   );
 }

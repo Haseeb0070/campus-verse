@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { ChipGroup } from "@/components/chip-group";
 import { PageTitle } from "@/components/page-title";
 import { Select } from "@/components/select";
 import { apiFetch, errorDetail } from "@/lib/api";
@@ -23,6 +24,20 @@ function useZones() {
     }
     return zones.map((z) => ({ value: z, label: z.replace(/_/g, " ") }));
   }, []);
+}
+
+/** How the campus numbers its students; the admin can change it later from Sections & subjects. */
+function RollChoice({ value, onChange }: { value: "one" | "two"; onChange: (v: "one" | "two") => void }) {
+  return (
+    <div className={`${label} sm:col-span-2`}>
+      Roll numbers
+      <ChipGroup label="Roll numbers" value={value} onChange={onChange} className="self-start"
+        options={[{ value: "two", label: "University and class roll" }, { value: "one", label: "One roll number" }]} />
+      <span className="font-normal text-ink-3">
+        {value === "one" ? "A university: each student has one roll number." : "An affiliated college: the university's roll number and the college's own class roll."}
+      </span>
+    </div>
+  );
 }
 
 const domainsOf = (text: string) => text.split(/[\s,;]+/).map((d) => d.trim()).filter(Boolean);
@@ -127,6 +142,7 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
   const [f, setF] = useState({ name: request?.college_name ?? "", short_name: "", timezone: "Asia/Karachi",
     domains: request?.email_domain ?? "", admin_email: request?.contact_email ?? "",
     admin_first_name: first ?? "", admin_last_name: rest.join(" ") });
+  const [rolls, setRolls] = useState<"one" | "two">("two");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
@@ -142,7 +158,7 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
         method: "POST",
         body: JSON.stringify({ name: f.name, short_name: f.short_name, timezone: f.timezone,
           email_domains: domainsOf(f.domains), admin_email: f.admin_email,
-          admin_first_name: f.admin_first_name, admin_last_name: f.admin_last_name }),
+          admin_first_name: f.admin_first_name, admin_last_name: f.admin_last_name, roll_numbers: rolls }),
       });
       await queryClient.invalidateQueries({ queryKey: ["platform"] });
       onDone(`${f.name.trim()} is added. ${f.admin_email.trim()} has an email with a link to set their password.`);
@@ -180,6 +196,7 @@ function AddCollege({ onDone, request }: { onDone: (message?: string) => void; r
           <input value={f.domains} onChange={(e) => set("domains")(e.target.value)} className={field} placeholder="college.edu.pk" />
           <span className="font-normal text-ink-3">Optional, for your reference only: email never decides who belongs to which college. Separate several with commas.</span>
         </label>
+        <RollChoice value={rolls} onChange={setRolls} />
         <p className="text-footnote font-semibold text-ink sm:col-span-2">First admin</p>
         <label className={label}>
           First name
@@ -439,16 +456,18 @@ function EditCollege({ college: c, onDone }: { college: College; onDone: (m?: st
   const [short, setShort] = useState(c.short_name);
   const [zone, setZone] = useState(c.timezone);
   const [domains, setDomains] = useState(c.email_domains.join(", "));
+  const [rolls, setRolls] = useState<"one" | "two">(c.roll_numbers ?? "two");
   const { busy, error, call } = useCall(onDone);
   return (
     <PanelShell title="Edit details" busy={busy} error={error} action="Save" onCancel={() => onDone()}
       onSubmit={() => call(`/api/platform/colleges/${c.id}`, "PUT",
-        { name, short_name: short, timezone: zone, email_domains: domainsOf(domains) }, `${name} is updated.`, "Couldn't save.")}>
+        { name, short_name: short, timezone: zone, email_domains: domainsOf(domains), roll_numbers: rolls }, `${name} is updated.`, "Couldn't save.")}>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={`${label} sm:col-span-2`}>College name<input value={name} onChange={(e) => setName(e.target.value)} className={field} /></label>
         <label className={label}>Short name<input value={short} onChange={(e) => setShort(e.target.value)} className={field} maxLength={32} /></label>
         <label className={label}>Time zone<Select value={zone} onChange={setZone} label="Time zone" className={field} options={zones} /></label>
         <label className={`${label} sm:col-span-2`}>Email domains<input value={domains} onChange={(e) => setDomains(e.target.value)} className={field} placeholder="college.edu.pk" /></label>
+        <RollChoice value={rolls} onChange={setRolls} />
       </div>
     </PanelShell>
   );

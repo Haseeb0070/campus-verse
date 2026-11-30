@@ -40,6 +40,7 @@ class CollegeOut(Schema):
     admins: list[AdminOut]
     yours: bool
     student_limit: int | None
+    roll_numbers: str
 
 
 class PlatformOut(Schema):
@@ -51,6 +52,8 @@ class CollegeIn(Schema):
     short_name: str = ""
     timezone: str = "Asia/Karachi"
     email_domains: list[str] = []
+    # "two" (affiliated college) or "one" (university). Left out: unchanged, or two when new.
+    roll_numbers: str | None = None
 
 
 class NewCollegeIn(CollegeIn):
@@ -104,6 +107,7 @@ def _out(request, c: Institution) -> dict:
                    for a in platform.admins_of(c)],
         "yours": c.pk == request.user.institution_id,
         "student_limit": c.student_limit,
+        "roll_numbers": c.roll_numbers,
     }
 
 
@@ -139,7 +143,7 @@ def add(request, payload: NewCollegeIn):
             request.user, name=payload.name, short_name=payload.short_name,
             timezone_name=payload.timezone, email_domains=payload.email_domains,
             admin_email=payload.admin_email, admin_first_name=payload.admin_first_name,
-            admin_last_name=payload.admin_last_name)
+            admin_last_name=payload.admin_last_name, roll_numbers=payload.roll_numbers)
         return Status(201, _one(request, c.pk))
 
     return _call(go)
@@ -157,7 +161,8 @@ def change(request, college_id: int, payload: CollegeIn):
     def go():
         platform.update_college(request.user, college, name=payload.name,
                                 short_name=payload.short_name, timezone_name=payload.timezone,
-                                email_domains=payload.email_domains)
+                                email_domains=payload.email_domains,
+                                roll_numbers=payload.roll_numbers)
         return _one(request, college.pk)
 
     return _call(go)
@@ -237,6 +242,7 @@ class ApproveIn(Schema):
     short_name: str = ""
     timezone: str = "Asia/Karachi"
     email_domains: list[str] = []
+    roll_numbers: str | None = None
     admin_email: str
     admin_first_name: str
     admin_last_name: str = ""
@@ -303,7 +309,7 @@ def approve(request, request_id: int, payload: ApproveIn):
             request.user, req, name=payload.name, short_name=payload.short_name,
             timezone_name=payload.timezone, email_domains=payload.email_domains,
             admin_email=payload.admin_email, admin_first_name=payload.admin_first_name,
-            admin_last_name=payload.admin_last_name)
+            admin_last_name=payload.admin_last_name, roll_numbers=payload.roll_numbers)
         return _request_out(_request(request_id))
 
     return _call(go)

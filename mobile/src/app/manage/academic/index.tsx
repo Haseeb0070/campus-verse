@@ -23,6 +23,7 @@ import {
   isoDay,
   plural,
   useAttendanceSettings,
+  useRollNumbers,
   useCohorts,
   useNextSemester,
   useSections,
@@ -113,6 +114,7 @@ export default function AcademicScreen() {
               <>
                 <DepartmentsPanel s={s} />
                 {s.is_admin ? <TermsPanel s={s} /> : null}
+                {s.is_admin ? <RollNumbersPanel /> : null}
                 {s.is_admin ? <AttendancePanel /> : null}
               </>
             )}
@@ -666,6 +668,42 @@ function NextSemester({ currentId, currentName, onDone }: { currentId: number; c
       <FormError text={error} />
       <Button label="Start semester" busy={next.isPending} disabled={!name.trim() || !code.trim()} onPress={go} />
     </SheetBody>
+  );
+}
+
+// Roll numbers (admins) --------------------------------------------------------------------
+
+function RollNumbersPanel() {
+  const institution = useMe().data?.institution;
+  const save = useRollNumbers();
+  const [error, setError] = useState<string | null>(null);
+  if (!institution) return null;
+  const value = institution.roll_numbers ?? "two";
+
+  function choose(next: "one" | "two") {
+    if (next === value) return;
+    setError(null);
+    save.mutate(next, { onError: (err) => setError(errorDetail(err, "Couldn't save. Try again.")) });
+  }
+
+  return (
+    <Panel title="Roll numbers">
+      <Segmented<"one" | "two">
+        value={value}
+        onChange={choose}
+        options={[
+          { key: "two", label: "University + class" },
+          { key: "one", label: "One number" },
+        ]}
+      />
+      <T variant="callout" tone="ink2">
+        {value === "one"
+          ? "Each student has one roll number. Class lists and registers follow it."
+          : "Affiliated colleges: the university's roll number, and your own class roll that sets the class list's order."}
+        {" "}Switching to one roll number hides class rolls without deleting them.
+      </T>
+      <FormError text={error} />
+    </Panel>
   );
 }
 

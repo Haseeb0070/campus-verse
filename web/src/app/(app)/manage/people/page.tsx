@@ -82,6 +82,7 @@ export default function PeoplePage() {
 }
 
 function InviteForm({ onDone }: { onDone: () => void }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [first, setFirst] = useState("");
@@ -143,15 +144,17 @@ function InviteForm({ onDone }: { onDone: () => void }) {
         </label>
         {kind === "student" && (
           <>
+            {!oneNumber && (
+              <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
+                College roll number
+                <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={field}
+                  inputMode="numeric" placeholder="503" />
+              </label>
+            )}
             <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
-              College roll number
-              <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={field}
-                inputMode="numeric" placeholder="503" />
-            </label>
-            <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
-              University roll number
+              {oneNumber ? "Roll number" : "University roll number"}
               <input value={uniRoll} onChange={(e) => setUniRoll(e.target.value)} className={field}
-                inputMode="numeric" placeholder="126201" />
+                inputMode={oneNumber ? "text" : "numeric"} placeholder={oneNumber ? "BSCS-F23-045" : "126201"} />
             </label>
           </>
         )}
@@ -173,6 +176,7 @@ function InviteForm({ onDone }: { onDone: () => void }) {
 function PersonRow({ person: p }: { person: ManagedPerson }) {
   const queryClient = useQueryClient();
   const me = useMe().data;
+  const oneNumber = me?.institution?.roll_numbers === "one";
   const departments = useDepartments();
   const [mode, setMode] = useState<"idle" | "role" | "deactivate" | "edit" | "reset">("idle");
   const [resetLink, setResetLink] = useState<string | null>(null);
@@ -226,7 +230,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
             ))}
           </span>
           <span className="block text-footnote text-ink-2">
-            {p.college_roll ? `Roll ${p.college_roll} · ` : ""}{p.email} · {p.sections} {p.sections === 1 ? "subject" : "subjects"} ·{" "}
+            {oneNumber ? (p.external_id ? `Roll ${p.external_id} · ` : "") : p.college_roll ? `Roll ${p.college_roll} · ` : ""}{p.email} · {p.sections} {p.sections === 1 ? "subject" : "subjects"} ·{" "}
             {p.last_login ? `last signed in ${relativeTime(p.last_login)}` : "never signed in"}
           </span>
         </span>
@@ -375,6 +379,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
 
 /** Fix someone's details: names, email, student/teacher/staff and their roll numbers. */
 function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (message?: string) => void }) {
+  const oneNumber = useMe().data?.institution?.roll_numbers === "one";
   const queryClient = useQueryClient();
   const [first, setFirst] = useState(p.first_name);
   const [last, setLast] = useState(p.last_name);
@@ -418,13 +423,15 @@ function EditPerson({ person: p, onDone }: { person: ManagedPerson; onDone: (mes
         Email (they sign in with it)
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={input} required />
       </label>
+      {!oneNumber && (
+        <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
+          College roll number
+          <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={input}
+            inputMode="numeric" placeholder="503" />
+        </label>
+      )}
       <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
-        College roll number
-        <input value={collegeRoll} onChange={(e) => setCollegeRoll(e.target.value)} className={input}
-          inputMode="numeric" placeholder="503" />
-      </label>
-      <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">
-        University roll number
+        {oneNumber ? "Roll number" : "University roll number"}
         <input value={externalId} onChange={(e) => setExternalId(e.target.value)} className={input} />
       </label>
       <label className="flex flex-col gap-1 text-footnote font-semibold text-ink-2">

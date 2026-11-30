@@ -67,16 +67,13 @@ def _closed(session_date: date, institution) -> bool:
 
 
 def roster(section: Section) -> list:
-    """The section's students in college roll order, the way the class list and registers are."""
+    """The section's students in roll order, the way the class list and registers are."""
+    from apps.academic.rolls import sort_key
+
+    institution = section.institution
     return sorted((e.student for e in SectionEnrollment.objects.filter(
         section=section, status=SectionEnrollment.Status.ACTIVE
-    ).select_related("student")), key=_roll_order)
-
-
-def _roll_order(student):
-    """College roll order (numbers as numbers), then anyone without one by name."""
-    roll = student.college_roll
-    return (0, int(roll), "") if roll.isdigit() else (1, 0, student.get_full_name().lower())
+    ).select_related("student")), key=lambda s: sort_key(institution, s))
 
 
 class AlreadyTaken(ValidationError):

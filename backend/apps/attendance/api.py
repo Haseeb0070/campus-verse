@@ -6,6 +6,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 
 from apps.academic.models import Institution, Section
+from apps.academic.rolls import class_roll
 from apps.chat.serializers import initials
 from apps.identity.roles import is_institution_admin
 
@@ -159,7 +160,8 @@ def _sheet_out(request, section, day, meeting_id) -> dict:
         } if other else None,
         "marks": [
             {"student_id": s.pk, "name": s.get_full_name() or s.email, "initials": initials(s),
-             "college_roll": s.college_roll, "university_roll": s.external_id,
+             "college_roll": class_roll(section.institution, s),
+             "university_roll": s.external_id,
              "status": data["saved"][s.pk].status if s.pk in data["saved"] else None,
              "note": data["saved"][s.pk].note if s.pk in data["saved"] else ""}
             for s in data["students"]
