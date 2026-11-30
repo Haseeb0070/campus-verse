@@ -75,7 +75,7 @@ export default function RequestsPage() {
     <div className="flex flex-col gap-5">
       <header>
         <p className="text-body font-semibold text-ink-2">People asking to fix their records</p>
-        <PageTitle className="mt-1 text-large-title font-bold" text="Requests" />
+        <PageTitle className="mt-1 text-large-title font-bold" text="Record fixes" />
       </header>
       {queue.isPending && <p className="text-body text-ink-2">Loading…</p>}
       {queue.isSuccess && items.length === 0 && (

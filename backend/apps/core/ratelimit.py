@@ -23,3 +23,18 @@ def limit(user, action: str, *, per_minute: int) -> None:
         return
     if count > per_minute:
         raise TooMany("You're doing that too fast. Wait a minute and try again.")
+
+
+def count_within(key: str, *, allowed: int, seconds: int, message: str) -> None:
+    """Allow `allowed` hits on `key` per `seconds` (a fixed window that starts at the first hit);
+    raise TooMany beyond that. For limits not tied to one person: per address, or overall."""
+    key = f"rl:{key}"
+    if cache.add(key, 1, timeout=seconds):
+        return
+    try:
+        count = cache.incr(key)
+    except ValueError:  # the window ended between add() and incr()
+        cache.set(key, 1, timeout=seconds)
+        return
+    if count > allowed:
+        raise TooMany(message)

@@ -387,8 +387,9 @@ export function Chip({ label, on, onPress }: { label: string; on: boolean; onPre
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       onPress={onPress}
+      hitSlop={4}
       style={{
-        minHeight: 36,
+        minHeight: 40,
         paddingHorizontal: 14,
         borderRadius: radius.pill,
         borderWidth: 1,

@@ -120,7 +120,7 @@ export function SignInForm({ initialEmail = "", next }: { initialEmail?: string;
           <p className="text-headline font-semibold">Check your email</p>
           <p className="mt-1 text-footnote text-ink-2">
             If {email.trim()} has an account, a link to choose a new password is on its way. It
-            works once and expires in a few days. No email? Ask the college office: they can give
+            works once and expires in a few days. No email? Ask the campus office: they can give
             you a reset link.
           </p>
         </div>

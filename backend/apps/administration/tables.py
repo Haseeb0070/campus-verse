@@ -8,6 +8,11 @@ from datetime import date, datetime, time
 from django.core.exceptions import ValidationError
 
 MAX_ROWS = 5000
+MAX_COLS = 80  # columns read from each sheet; a sheet may claim far more than it uses
+MAX_CELLS = 300_000
+MAX_UNZIPPED = 50 * 1024 * 1024  # an .xlsx is a zip: refuse one that unpacks to more than this
+TOO_MANY_CELLS = "The file has too many cells. Remove unused sheets, rows and columns."
+UNREADABLE = "That Excel file couldn't be read. Save it as .xlsx and try again."
 
 
 def _cell(value) -> str:
@@ -29,23 +34,52 @@ def _from_csv(raw: bytes) -> list[list[str]]:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ValidationError("Save the file as CSV UTF-8 and try again.") from None
-    return [[c.strip() for c in row] for row in csv.reader(io.StringIO(text))]
+    rows, cells = [], 0
+    try:
+        for row in csv.reader(io.StringIO(text)):
+            cells += len(row)
+            if cells > MAX_CELLS:
+                raise ValidationError(TOO_MANY_CELLS)
+            rows.append([c.strip() for c in row])
+    except csv.Error:
+        raise ValidationError("That CSV file couldn't be read. Save it as CSV UTF-8.") from None
+    return rows
 
 
-def _from_xlsx(raw: bytes) -> list[list[str]]:
+def _open_book(raw: bytes):
+    """Opens an .xlsx file for reading, after checking it doesn't unpack to something huge (a
+    small file can hold gigabytes of compressed nothing)."""
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
 
     try:
-        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            unpacked = sum(info.file_size for info in zf.infolist())
+        if unpacked > MAX_UNZIPPED:
+            raise ValidationError("That Excel file is too large once opened. Remove unused "
+                                  "sheets, rows and columns, or save it as CSV.")
+        return load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
     except (InvalidFileException, zipfile.BadZipFile, KeyError, OSError):
-        raise ValidationError("That Excel file couldn't be read. Save it as .xlsx and try again.") \
-            from None
+        raise ValidationError(UNREADABLE) from None
+
+
+def _rows(sheet, budget: list[int]):
+    """A sheet's rows as text, at most MAX_COLS wide, counting cells against budget[0]."""
+    for row in sheet.iter_rows(max_col=MAX_COLS, values_only=True):
+        # Read-only sheets pad each row to the full width: only cells with something in them
+        # count, so a long, narrow sheet isn't refused.
+        budget[0] -= sum(1 for v in row if v is not None and v != "")
+        if budget[0] < 0:
+            raise ValidationError(TOO_MANY_CELLS)
+        yield [_cell(v) for v in row]
+
+
+def _from_xlsx(raw: bytes) -> list[list[str]]:
+    book = _open_book(raw)
     try:
-        sheet = book.worksheets[0]
         rows = []
-        for row in sheet.iter_rows(values_only=True):
-            rows.append([_cell(v) for v in row])
+        for row in _rows(book.worksheets[0], [MAX_CELLS]):
+            rows.append(row)
             if len(rows) > MAX_ROWS + 1:
                 break
         return rows
@@ -55,20 +89,13 @@ def _from_xlsx(raw: bytes) -> list[list[str]]:
 
 def read_sheets(raw: bytes) -> list[tuple[str, list[list[str]]]]:
     """Every sheet of an Excel file: (sheet name, rows of text)."""
-    from openpyxl import load_workbook
-    from openpyxl.utils.exceptions import InvalidFileException
-
+    book = _open_book(raw)
     try:
-        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
-    except (InvalidFileException, zipfile.BadZipFile, KeyError, OSError):
-        raise ValidationError("That Excel file couldn't be read. Save it as .xlsx and try again.") \
-            from None
-    try:
-        sheets, total = [], 0
+        sheets, total, budget = [], 0, [MAX_CELLS]
         for sheet in book.worksheets:
             rows = []
-            for row in sheet.iter_rows(values_only=True):
-                rows.append([_cell(v) for v in row])
+            for row in _rows(sheet, budget):
+                rows.append(row)
                 total += 1
                 if total > MAX_ROWS * 2:
                     raise ValidationError(f"Import up to {MAX_ROWS} rows at a time.")

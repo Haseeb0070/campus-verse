@@ -24,7 +24,7 @@ def login(client, email, password, visitor_ip):
         json.dumps({"email": email, "password": password}),
         content_type="application/json",
         REMOTE_ADDR=PROXY,
-        HTTP_X_FORWARDED_FOR=f"{visitor_ip}, 172.16.0.9",
+        HTTP_X_FORWARDED_FOR=f"198.18.0.1, {visitor_ip}",  # Render appends the real one
     )
 
 

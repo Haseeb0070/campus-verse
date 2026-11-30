@@ -395,7 +395,7 @@ function SourceForm({ initial, onDone }: { initial?: SyncSource; onDone: () => v
       <label className={label}>Export address (https, CSV or Excel)
         <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://registrar.example.edu/exports/timetable.csv" className={field} />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className={label}>Authorization header (optional)
           <PasswordInput autoComplete="off" value={auth} onChange={(e) => setAuth(e.target.value)}
             placeholder={initial?.has_auth ? "Saved. Type to replace it." : "Bearer …"} className={field} />
@@ -416,8 +416,8 @@ function SourceForm({ initial, onDone }: { initial?: SyncSource; onDone: () => v
       </span>
       {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">Cancel</button>
-        <button type="submit" disabled={busy} className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60">
+        <button type="button" onClick={onDone} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">Cancel</button>
+        <button type="submit" disabled={busy} className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
           {initial ? "Save" : "Add source"}
         </button>
       </div>
@@ -464,7 +464,7 @@ function SourcesCard({ tz, onRun }: { tz?: string; onRun: (runId: number) => voi
           <p className="text-footnote text-ink-2">Exports your institution publishes, fetched on a schedule and checked like an upload.</p>
         </div>
         <button onClick={() => setEditing(editing === "new" ? null : "new")}
-          className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">Add source</button>
+          className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">Add source</button>
       </div>
       {editing === "new" && <SourceForm onDone={() => setEditing(null)} />}
       {message && <p role={message.ok ? "status" : "alert"} className={`text-footnote ${message.ok ? "text-success-ink" : "text-danger-ink"}`}>{message.text}</p>}
@@ -493,11 +493,11 @@ function SourcesCard({ tz, onRun }: { tz?: string; onRun: (runId: number) => voi
                   </span>
                 </span>
                 <button onClick={() => runNow(s)} disabled={busy !== null}
-                  className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent disabled:opacity-60">
+                  className="press h-9 rounded-full bg-accent px-3.5 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
                   {busy === s.id ? "Running…" : "Run now"}
                 </button>
-                <button onClick={() => setEditing(s.id)} className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill">Edit</button>
-                <button onClick={() => toggle(s)} className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill">
+                <button onClick={() => setEditing(s.id)} className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11">Edit</button>
+                <button onClick={() => toggle(s)} className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11">
                   {s.is_active ? "Pause" : "Resume"}
                 </button>
               </div>

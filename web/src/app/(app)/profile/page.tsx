@@ -181,7 +181,7 @@ function PasswordCard() {
           e.preventDefault();
           save();
         }}
-        className="grid gap-3 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
       >
         <label className={label}>
           Current password
@@ -292,7 +292,7 @@ function SoundRow() {
           type="button"
           onClick={() => playChime()}
           disabled={!on}
-          className="press rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold disabled:opacity-50"
+          className="press rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold disabled:opacity-50 inline-flex items-center justify-center max-sm:min-h-11"
         >
           Test
         </button>

@@ -145,7 +145,7 @@ export function Thread({ conversationId }: { conversationId: number }) {
         <Link
           href="/chat"
           aria-label="Back to chats"
-          className="press grid size-9 place-items-center rounded-full hover:bg-fill lg:hidden"
+          className="press grid size-9 place-items-center rounded-full hover:bg-fill lg:hidden max-sm:size-11"
         >
           <ChevronLeftIcon className="size-5" />
         </Link>
@@ -208,7 +208,7 @@ export function Thread({ conversationId }: { conversationId: number }) {
             <button
               onClick={() => chat.messages.fetchNextPage()}
               disabled={chat.messages.isFetchingNextPage}
-              className="press mx-auto mb-2 rounded-full bg-fill px-4 py-1.5 text-footnote font-semibold"
+              className="press mx-auto mb-2 rounded-full bg-fill px-4 py-1.5 text-footnote font-semibold inline-flex items-center justify-center max-sm:min-h-11"
             >
               {chat.messages.isFetchingNextPage ? "Loading…" : "Load earlier messages"}
             </button>
@@ -302,7 +302,7 @@ export function Thread({ conversationId }: { conversationId: number }) {
               type="button"
               onClick={() => answer("accept")}
               disabled={answering !== null}
-              className="press h-10 flex-1 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60 sm:flex-none"
+              className="press h-10 flex-1 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60 sm:flex-none max-sm:h-11"
             >
               {answering === "accept" ? "Accepting…" : "Accept"}
             </button>
@@ -310,7 +310,7 @@ export function Thread({ conversationId }: { conversationId: number }) {
               type="button"
               onClick={() => answer("decline")}
               disabled={answering !== null}
-              className="press h-10 flex-1 rounded-full bg-fill-strong px-5 text-body font-semibold disabled:opacity-60 sm:flex-none"
+              className="press h-10 flex-1 rounded-full bg-fill-strong px-5 text-body font-semibold disabled:opacity-60 sm:flex-none max-sm:h-11"
             >
               {answering === "decline" ? "Declining…" : "Decline"}
             </button>
@@ -347,7 +347,7 @@ export function Thread({ conversationId }: { conversationId: number }) {
         {fileError && <p role="alert" className="mb-2 px-2 text-footnote text-danger-ink">{fileError}</p>}
         <div className="flex items-end gap-2 rounded-[24px] bg-fill p-1.5 pl-1.5 ring-accent/60 focus-within:ring-2">
           <button type="button" aria-label="Attach files" title="Attach files" onClick={() => fileInput.current?.click()}
-            className="press grid size-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-fill-strong">
+            className="press grid size-10 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-fill-strong max-sm:size-11">
             <PaperclipIcon className="size-5" />
           </button>
           <input ref={fileInput} type="file" multiple className="sr-only" tabIndex={-1} aria-hidden="true"
@@ -378,7 +378,7 @@ export function Thread({ conversationId }: { conversationId: number }) {
             type="submit"
             aria-label="Send"
             disabled={!draft.trim() && files.length === 0}
-            className="press grid size-10 shrink-0 place-items-center rounded-full bg-accent text-on-accent disabled:opacity-40"
+            className="press grid size-10 shrink-0 place-items-center rounded-full bg-accent text-on-accent disabled:opacity-40 max-sm:size-11"
           >
             <SendIcon className="size-5" />
           </button>
@@ -469,7 +469,7 @@ function MessageRow({
                 </a>
               ) : (
                 <a key={f.id} href={f.id > 0 ? `/api/chat/files/${f.id}` : undefined}
-                  className="press inline-flex max-w-64 items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold">
+                  className="press inline-flex max-w-64 items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold max-sm:min-h-11">
                   <PaperclipIcon className="size-4 shrink-0" />
                   <span className="truncate">{f.name}</span>
                   <span className="shrink-0 font-normal text-ink-2">{fileSize(f.size)}</span>

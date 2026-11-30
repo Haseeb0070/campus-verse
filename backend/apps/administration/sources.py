@@ -8,6 +8,7 @@ is told. Failures are recorded and reported; existing data is never touched by a
 
 import ipaddress
 import socket
+import time
 from datetime import timedelta
 from urllib.parse import urlparse
 
@@ -29,7 +30,8 @@ from .models import ImportRun, SyncSource
 from .people import require_admin
 
 MAX_BYTES = 10 * 1024 * 1024
-TIMEOUT = 30
+TIMEOUT = 10  # seconds to connect, and between two pieces of the export
+DEADLINE = 40  # seconds for the whole download (well inside the web worker's 60)
 EVERY = {
     SyncSource.Schedule.HOURLY: timedelta(hours=1),
     SyncSource.Schedule.DAILY: timedelta(days=1),
@@ -61,6 +63,10 @@ def save_source(admin, source: SyncSource | None, *, name: str, kind: str, url: 
     if owner is None or not is_institution_admin(owner):
         raise ValidationError("The owner has to be an institution admin.")
     source = source or SyncSource(institution_id=admin.institution_id)
+    if source.pk and auth_header is None and _origin(source.url) != _origin(url.strip()):
+        # The secret was given for the old server: never send it somewhere else. Pointing a
+        # source at another server needs the secret typed again.
+        source.auth_header = ""
     source.name, source.kind, source.url = name, kind, url.strip()
     source.schedule, source.auto_apply, source.is_active = schedule, auto_apply, is_active
     source.purpose, source.owner = (purpose or "").strip()[:300], owner
@@ -71,6 +77,16 @@ def save_source(admin, source: SyncSource | None, *, name: str, kind: str, url: 
                  changes={"kind": kind, "schedule": schedule, "auto_apply": auto_apply,
                           "active": is_active})  # the URL's secret header is never logged
     return source
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlparse(url)
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    default = {"https": 443, "http": 80}.get(parts.scheme.lower())
+    return parts.scheme.lower(), (parts.hostname or "").lower(), port or default
 
 
 # Fetching --------------------------------------------------------------------------------------
@@ -98,11 +114,14 @@ def fetch(source: SyncSource) -> SimpleUploadedFile:
     if source.auth_header:
         headers["Authorization"] = source.auth_header
     chunks, size = [], 0
+    deadline = time.monotonic() + DEADLINE
     with httpx.stream("GET", source.url, headers=headers, timeout=TIMEOUT,
                       follow_redirects=False) as response:
         if response.status_code != 200:
             raise ValidationError(f"The source answered {response.status_code}.")
         for chunk in response.iter_bytes():
+            if time.monotonic() > deadline:
+                raise ValidationError("The source took too long to send the export.")
             size += len(chunk)
             if size > MAX_BYTES:
                 raise ValidationError("The export is larger than 10 MB.")
@@ -131,16 +150,45 @@ def _suspicious(run: ImportRun) -> str:
     return ""
 
 
-def run_source(source: SyncSource, *, by=None) -> ImportRun | None:
-    """Fetch, preview, then apply or hold. Returns the run, or None if the fetch failed."""
+def _cannot_run(source: SyncSource) -> str:
+    """Why a source can't run at all right now, or "" if it can."""
+    if not source.institution.is_active:
+        return "Your campus is paused, so syncing is paused too."
     owner = source.owner
+    if not owner.is_active or not is_institution_admin(owner):
+        return ("The source's owner is no longer an active admin. Choose another owner to "
+                "start syncing again.")
+    return ""
+
+
+def record_failure(source: SyncSource, message: str) -> None:
+    """Note a failed or held attempt on the source (without telling anyone)."""
+    source.last_attempt_at = timezone.now()
+    source.last_error = message[:500]
+    SyncSource.objects.filter(pk=source.pk).update(
+        last_attempt_at=source.last_attempt_at, last_error=source.last_error,
+        updated_at=source.last_attempt_at,
+    )
+
+
+def run_source(source: SyncSource, *, by=None) -> ImportRun | None:
+    """Fetch, preview, then apply or hold. Returns the run, or None if the fetch failed or the
+    source can't run now (a paused college, or an owner who is no longer an active admin)."""
+    owner = source.owner
+    if reason := _cannot_run(source):
+        record_failure(source, reason)
+        return None
     source.last_attempt_at = timezone.now()
     try:
         upload = fetch(source)
         run = imports.preview(owner, upload, source.kind, source=source)
-    except (ValidationError, httpx.HTTPError) as err:
-        message = err.messages[0] if isinstance(err, ValidationError) else \
-            f"Couldn't reach the source ({type(err).__name__})."
+    except (ValidationError, PermissionDenied, httpx.HTTPError) as err:
+        if isinstance(err, ValidationError):
+            message = err.messages[0]
+        elif isinstance(err, PermissionDenied):
+            message = str(err) or "The source's owner can't import this."
+        else:
+            message = f"Couldn't reach the source ({type(err).__name__})."
         source.last_error = message[:500]
         source.save(update_fields=["last_attempt_at", "last_error", "updated_at"])
         audit.record(actor=by or owner, action="sync_source.failed", target=source,
@@ -178,7 +226,7 @@ def due_sources(now=None) -> list[SyncSource]:
     due = []
     for source in SyncSource.objects.filter(is_active=True).exclude(
         schedule=SyncSource.Schedule.MANUAL
-    ).select_related("owner"):
+    ).select_related("owner", "institution"):
         every = EVERY[source.schedule]
         if source.last_attempt_at is None or now - source.last_attempt_at >= every - timedelta(
             minutes=5

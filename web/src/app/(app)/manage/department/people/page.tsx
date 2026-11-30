@@ -52,7 +52,7 @@ export default function DepartmentPeoplePage() {
         <a
           href={`/api/manage/structure/department/people.csv${kind ? `?kind=${kind}` : ""}`}
           download
-          className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold"
+          className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:h-11"
         >
           Download (Excel)
         </a>
@@ -64,7 +64,7 @@ export default function DepartmentPeoplePage() {
           <input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder="Search by name, email or college ID"
+            placeholder="Search by name, email or campus ID"
             className="h-11 w-full rounded-full border border-transparent bg-fill px-4 text-body outline-none focus:border-accent"
           />
         </label>

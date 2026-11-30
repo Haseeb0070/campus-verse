@@ -133,14 +133,19 @@ def subject_day(section: Section, day: date) -> Workbook:
     return wb
 
 
-def class_day(section: Section, day: date) -> Workbook:
-    """The whole class's day: a summary of every lecture, then a sheet per lecture."""
+def class_day(section: Section, day: date, user=None) -> Workbook:
+    """The whole class's day: a summary of every lecture, then a sheet per lecture. For a CR/GR
+    (`user`), only the subjects they are enrolled in."""
     wb = Workbook()
     summary = wb.active
     summary.title = "Summary"
     if section.cohort_id:
-        sections = list(Section.objects.filter(cohort_id=section.cohort_id,
-                                               offering__term_id=section.offering.term_id))
+        sections = Section.objects.filter(cohort_id=section.cohort_id,
+                                          offering__term_id=section.offering.term_id)
+        if user is not None:
+            sections = sections.filter(enrollments__student=user,
+                                       enrollments__status="active")
+        sections = list(sections)
     else:
         sections = [section]
     sessions = _sessions(sections, day)

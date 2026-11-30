@@ -108,7 +108,7 @@ def build_people(institution_id: int, term, rows: list[dict]) -> dict:
             row["status"] = "new"
             continue
         if match.institution_id != institution_id:
-            row["message"] = "That email is used by an account at another institution."
+            row["message"] = "That email can't be used. Use a different address."
             continue
         row["user_id"] = match.pk
         wanted = {"first_name": first, "last_name": last, "kind": kind,

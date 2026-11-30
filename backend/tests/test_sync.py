@@ -97,7 +97,7 @@ def test_people_import_matches_by_id_then_email_and_invites_new_people(
     status = [(r["line"], r["status"]) for r in run.plan["rows"]]
     assert status == [(2, "new"), (3, "update"), (4, "update"), (5, "error"), (6, "error"),
                       (7, "error"), (8, "error")]
-    assert "another institution" in run.plan["rows"][4]["message"]
+    assert run.plan["rows"][4]["message"] == "That email can't be used. Use a different address."
     assert "belongs to hamza@test.edu" in run.plan["rows"][6]["message"]
     with django_capture_on_commit_callbacks(execute=True):
         imports.apply(campus.admin, run)

@@ -36,7 +36,7 @@ export default function NoticesPage() {
   const latest = notices.data?.filter((n) => n.priority !== "important") ?? [];
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+    <div className="mx-auto flex max-w-5xl flex-col gap-5 2xl:max-w-7xl">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <PageTitle className="text-large-title font-bold" text="Notices" />
@@ -117,7 +117,7 @@ function BoardGroup({
   return (
     <div className="[&+&]:mt-10">
       {title && <h3 className="mb-5 text-footnote font-semibold text-ink-2">{title}</h3>}
-      <ul className="grid grid-cols-1 items-start gap-x-7 gap-y-9 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 items-start gap-x-7 gap-y-9 sm:grid-cols-2 2xl:grid-cols-3">
         {notices.map((n, i) => {
           const important = n.priority === "important";
           return (
@@ -162,7 +162,7 @@ function BoardGroup({
                     {n.attachments.map((f) => (
                       <li key={f.id}>
                         <a href={`/api/notices/files/${f.id}`}
-                          className="press inline-flex max-w-full items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold">
+                          className="press inline-flex max-w-full items-center gap-2 rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold max-sm:min-h-11">
                           <PaperclipIcon className="size-4 shrink-0" />
                           <span className="truncate">{f.name}</span>
                           <span className="font-normal text-ink-2">{fileSize(f.size)}</span>
@@ -233,13 +233,13 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
       </span>
       <span className="flex items-center gap-2 text-footnote font-semibold">
         {n.status !== "archived" && (
-          <Link href={`/notices/${n.id}/edit`} className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong">
+          <Link href={`/notices/${n.id}/edit`} className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
             Edit
           </Link>
         )}
         {n.status === "scheduled" && (
           <button onClick={() => act("unschedule")} disabled={busy}
-            className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong">
+            className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
             Cancel schedule
           </button>
         )}
@@ -247,7 +247,7 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
           <button
             onClick={() => act("publish")}
             disabled={busy}
-            className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60"
+            className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11"
           >
             {n.status === "scheduled" ? "Publish now" : "Publish"}
           </button>
@@ -261,7 +261,7 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
             <button onClick={() => setConfirmArchive(false)}>Cancel</button>
           </>
         ) : (
-          <button onClick={() => setConfirmArchive(true)} className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong">
+          <button onClick={() => setConfirmArchive(true)} className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
             Archive
           </button>
         )}

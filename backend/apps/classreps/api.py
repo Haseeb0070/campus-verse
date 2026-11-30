@@ -39,6 +39,9 @@ class RequestOut(Schema):
     #: What this person can do with it: "decide" (approve/decline) or "reply" (knew / didn't).
     can_decide: bool
     can_reply: bool
+    #: For attendance: a fingerprint of the marks; send it back when approving so the teacher
+    #: approves the marks they saw.
+    version: str = ""
 
 
 def _out(req: RepRequest, user) -> dict:
@@ -59,6 +62,8 @@ def _out(req: RepRequest, user) -> dict:
             and services.rep_role(user, req.section) == "cr"),
         "can_reply": teaching and req.stage == RepRequest.Stage.APPLIED
         and not req.decided_by_id and not req.teacher_reply,
+        "version": services.attendance_version(req.attendance_session)
+        if req.action == RepRequest.Action.ATTENDANCE and req.attendance_session_id else "",
     }
 
 
@@ -81,6 +86,7 @@ def _req(request, request_id: int) -> RepRequest:
 class MineOut(Schema):
     sections: dict[int, str]  # section id -> "cr" / "gr"
     without_approval: bool
+    reps_mark_themselves: bool = False
     blocked: list[dict]
 
 
@@ -91,19 +97,23 @@ def mine(request):
     return {
         "sections": services.rep_sections(request.user),
         "without_approval": services.without_approval(request.user),
+        "reps_mark_themselves": services.reps_mark_themselves(request.user),
         "blocked": [{"id": b.rep_id, "name": b.rep.get_full_name()} for b in blocks],
     }
 
 
 class SettingIn(Schema):
-    without_approval: bool
+    # Either or both; one left out stays as it is.
+    without_approval: bool | None = None
+    reps_mark_themselves: bool | None = None
 
 
 @router.put("/settings", response=MineOut)
 def settings(request, payload: SettingIn):
     if request.user.kind == "student":
         raise HttpError(403, "This is a teacher's setting.")
-    services.set_without_approval(request.user, payload.without_approval)
+    services.set_rep_setting(request.user, without_approval=payload.without_approval,
+                             reps_mark_themselves=payload.reps_mark_themselves)
     return mine(request)
 
 
@@ -145,6 +155,7 @@ def create(request, payload: ChangeIn):
 
 class DecideIn(Schema):
     approve: bool
+    version: str = ""  # attendance: the marks the teacher saw (from the request)
 
 
 @router.post("/requests/{request_id}/decide", response={200: RequestOut, 403: ErrorOut,
@@ -154,7 +165,8 @@ def decide(request, request_id: int, payload: DecideIn):
     if req.stage == RepRequest.Stage.CR_APPROVAL:
         _call(lambda: services.cr_decide(request.user, req, payload.approve))
     else:
-        _call(lambda: services.teacher_decide(request.user, req, payload.approve))
+        _call(lambda: services.teacher_decide(request.user, req, payload.approve,
+                                              payload.version or None))
     req.refresh_from_db()
     return _out(req, request.user)
 

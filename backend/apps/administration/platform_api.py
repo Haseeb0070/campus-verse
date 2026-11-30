@@ -119,7 +119,7 @@ def _college(pk: int) -> Institution | None:
     return Institution.objects.filter(pk=pk).first()
 
 
-NOT_FOUND = Status(404, {"detail": "That college doesn't exist."})
+NOT_FOUND = Status(404, {"detail": "That campus doesn't exist."})
 FORBIDDEN = Status(403, {"detail": "Only the CampusVerse platform owner can do this."})
 
 
@@ -275,14 +275,14 @@ def _request(pk: int):
 def ask(request, payload: RequestIn):
     """The public "Bring CampusVerse to your college" form."""
     from apps.core.ratelimit import TooMany
-    from apps.identity.adapters import AccountAdapter
+    from apps.identity.adapters import client_ip
 
     if payload.website.strip():
         return Status(201, {"ok": True})
     data = payload.dict()
     data.pop("website")
     try:
-        platform.submit_request(ip=AccountAdapter(request).get_client_ip(request), **data)
+        platform.submit_request(ip=client_ip(request) or "unknown", **data)
     except TooMany as err:
         return Status(429, {"detail": str(err)})
     except ValidationError as err:

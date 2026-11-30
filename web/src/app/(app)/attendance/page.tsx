@@ -84,12 +84,13 @@ function Roster({ sheet, onSaved, onOpenOther }: {
               {rollLine(m, oneNumber) && (
                 <span className="block text-footnote text-ink-2 tabular-nums">{rollLine(m, oneNumber)}</span>
               )}
+              {m.teacher_only && <span className="block text-footnote text-ink-2">You: the teacher marks you</span>}
             </span>
             <span role="radiogroup" aria-label={`${m.name}`} className="flex rounded-full bg-fill p-0.5">
               {MARKS.map((mark) => {
                 const on = marks[m.student_id] === mark;
                 return (
-                  <button key={mark} role="radio" aria-checked={on} disabled={frozen}
+                  <button key={mark} role="radio" aria-checked={on} disabled={frozen || m.teacher_only}
                     onClick={() => setMarks((x) => ({ ...x, [m.student_id]: mark }))}
                     className={`h-8 rounded-full px-3 text-footnote font-semibold disabled:cursor-default ${
                       on ? markOn[mark] : "text-ink-2"}`}>
@@ -125,6 +126,8 @@ function Roster({ sheet, onSaved, onOpenOther }: {
             className="press h-11 rounded-full bg-fill-strong px-6 text-body font-semibold">
             Open that class
           </button>
+        ) : sheet.saved && !changing && sheet.can_change === false ? (
+          <span className="text-footnote text-ink-2">Only {sheet.taken_by} or a coordinator can change it.</span>
         ) : sheet.saved && !changing ? (
           <button onClick={() => setChanging(true)}
             className="press h-11 rounded-full bg-fill-strong px-6 text-body font-semibold">

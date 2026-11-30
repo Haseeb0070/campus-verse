@@ -86,9 +86,11 @@ def feed_for(user, *, scope: tuple[str, int] | None = None, q: str = "", before:
              limit: int = 20) -> list[Post]:
     """Posts in your audiences (FR-FEED-08: filter by space, search by text). Hidden posts stay
     visible to their author and to people who can moderate them; removed ones only to the author."""
+    # Filter hidden posts in the query itself (not afterwards in Python), so every page is full
+    # and a short page really means the end of the feed.
     qs = (
         Post.objects.visible_to(user)
-        .filter(Q(visibility=Visibility.VISIBLE) | Q(author=user) | Q(visibility=Visibility.HIDDEN))
+        .filter(Q(visibility=Visibility.VISIBLE) | Q(author=user) | _hidden_visible_q(user))
         .select_related("author")
         .prefetch_related("targets", "attachments")
     )
@@ -102,15 +104,44 @@ def feed_for(user, *, scope: tuple[str, int] | None = None, q: str = "", before:
         qs = qs.filter(body__icontains=q.strip())
     if before:
         qs = qs.filter(pk__lt=before)
-    posts = []
-    for post in qs[: limit * 2]:
-        if post.visibility == Visibility.HIDDEN and post.author_id != user.pk \
-                and not can_moderate(user, post):
-            continue
-        posts.append(post)
-        if len(posts) == limit:
-            break
-    return posts
+    return list(qs[:limit])
+
+
+def _hidden_visible_q(user) -> Q:
+    """Hidden posts this person may moderate, as a query; mirrors can_moderate: institution
+    moderators see all of them, otherwise only posts shared solely to sections they can target
+    (sections they teach, or sections in departments they coordinate)."""
+    from apps.academic.models import Section
+    from apps.enrollment.models import TeacherAssignment
+    from apps.identity.roles import coordinated_department_ids
+
+    hidden = Q(visibility=Visibility.HIDDEN)
+    if is_moderator(user):
+        return hidden
+    sections = set(
+        TeacherAssignment.objects.filter(
+            teacher=user, institution_id=user.institution_id
+        ).values_list("section_id", flat=True)
+    )
+    departments = coordinated_department_ids(user)
+    if departments:
+        sections |= set(
+            Section.objects.filter(
+                institution_id=user.institution_id,
+                offering__course__department_id__in=departments,
+            ).values_list("pk", flat=True)
+        )
+    if not sections:
+        return Q(pk__in=[])
+    targets = AudienceTarget.objects.filter(
+        content_type=ContentType.objects.get_for_model(Post), institution_id=user.institution_id
+    )
+    outside = targets.exclude(scope_type=AudienceScope.SECTION, scope_id__in=sections)
+    return (
+        hidden
+        & Q(pk__in=targets.values("object_id"))
+        & ~Q(pk__in=outside.values("object_id"))
+    )
 
 
 def get_post_for(user, post_id: int) -> Post:

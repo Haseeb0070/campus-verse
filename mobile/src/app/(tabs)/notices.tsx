@@ -70,7 +70,7 @@ export default function Notices() {
           <Empty
             icon="pin"
             title={filter === "all" ? "No notices" : "Nothing here"}
-            body={filter === "all" ? "Notices from your college, department and teachers appear here." : "Try another filter."}
+            body={filter === "all" ? "Notices from your campus, department and teachers appear here." : "Try another filter."}
           />
         ) : (
           list.map((n, i) => (

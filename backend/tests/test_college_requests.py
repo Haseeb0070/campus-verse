@@ -40,7 +40,7 @@ def test_anyone_can_ask_and_the_owner_is_told(owner, django_capture_on_commit_ca
     req = CollegeRequest.objects.get()
     assert (req.contact_email, req.status) == ("sana@psc.edu.pk", "waiting")
     subjects = sorted(m.subject for m in mail.outbox)
-    assert subjects == ["New college request: Punjab Science College",
+    assert subjects == ["New campus request: Punjab Science College",
                         "We got your request for CampusVerse"]
     assert [owner.email] == next(m.to for m in mail.outbox if m.subject.startswith("New"))
     # The same person again, while waiting: told it's already in.

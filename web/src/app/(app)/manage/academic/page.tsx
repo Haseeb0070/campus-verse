@@ -84,7 +84,7 @@ function CohortsCard({ s, termId }: { s: Structure; termId: number }) {
       {cohorts.isSuccess && rows.length === 0 && (
         <p className="text-body text-ink-2">{showArchived ? "No archived sections." : "No sections yet. Add one for each group of students."}</p>
       )}
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {rows.map((c) => (
           <li key={c.id}>
             <Link href={`/manage/academic/cohorts/${c.id}?term=${termId}`}
@@ -140,7 +140,7 @@ function SubjectsCard({ s, termId }: { s: Structure; termId: number }) {
         <FormBox error={error} onSubmit={() => save("POST", "/sections", {
           course_id: Number(courseId), term_id: termId, cohort_id: Number(cohortId),
         }, () => { setCourseId(""); setAdding(false); })}>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className={label}>Course
               <Select value={courseId} onChange={setCourseId} label="Course" placeholder="Choose a course" className={field}
                 options={active.map((c) => ({ value: String(c.id), label: c.code, detail: c.title }))} />
@@ -263,10 +263,10 @@ function CoursesCard({ s }: { s: Structure }) {
                     {c.department} · {c.credit_hours} credit hours{c.is_active ? "" : " · archived"}
                   </span>
                 </span>
-                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill" onClick={() => setEditing(c.id)}>
+                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11" onClick={() => setEditing(c.id)}>
                   Edit
                 </button>
-                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill"
+                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
                   onClick={() => save("PUT", `/courses/${c.id}`, {
                     department_id: c.department_id, code: c.code, title: c.title, color: c.color,
                     credit_hours: c.credit_hours, is_active: !c.is_active,
@@ -369,7 +369,7 @@ function TermsCard({ s }: { s: Structure }) {
       {rolling && <NextSemester s={s} onDone={() => setRolling(false)} />}
       {adding && (
         <FormBox error={error} onSubmit={() => save("POST", "/terms", { name, code, starts_on: start, ends_on: end }, () => setAdding(false))}>
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <label className={label}>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Spring 2027" className={field} /></label>
             <label className={label}>Code<input value={code} maxLength={32} onChange={(e) => setCode(e.target.value)} placeholder="S27" className={field} /></label>
             <label className={label}>Starts<DatePicker value={start} onChange={setStart} label="Starts" className={field} /></label>
@@ -389,18 +389,18 @@ function TermsCard({ s }: { s: Structure }) {
               <span className="rounded-full bg-success/12 px-2.5 py-1 text-caption font-semibold text-success-ink">Current</span>
             ) : current && t.starts_on > current.starts_on ? (
               <span className="flex flex-wrap gap-1">
-                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill"
+                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
                   title={`Each section's students join its subjects in this term`}
                   onClick={() => save("POST", `/terms/${t.id}/carry-from/${current.id}`, {})}>
                   Carry students from {current.name}
                 </button>
-                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill"
+                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
                   onClick={() => save("POST", `/terms/${t.id}/current`, {})}>
                   Make current
                 </button>
               </span>
             ) : (
-              <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill"
+              <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
                 onClick={() => save("POST", `/terms/${t.id}/current`, {})}>
                 Make current
               </button>
@@ -490,7 +490,7 @@ function NextSemester({ s, onDone }: { s: Structure; onDone: () => void }) {
   return (
     <FormBox error={error} onSubmit={go}>
       <p className="text-footnote text-ink-2">Follows {current.name}.</p>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <label className={label}>Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="Spring 2027" className={field} /></label>
         <label className={label}>Code<input value={code} maxLength={32} onChange={(e) => setCode(e.target.value)} placeholder="S27" className={field} /></label>
         <label className={label}>Starts<DatePicker value={start} onChange={setStart} label="Starts" className={field} /></label>

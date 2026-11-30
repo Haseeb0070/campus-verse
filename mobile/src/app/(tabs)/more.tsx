@@ -26,7 +26,7 @@ export default function More() {
   const campus: Item[] = [
     // Notices is its own tab for admins without classes; for everyone else it lives here.
     ...(hasClasses ? [{ icon: "pin" as const, label: "Notices", detail: "From your teachers, department and campus", href: "/notices" as Href }] : []),
-    { icon: "heart", label: "Feed", detail: "Posts and questions from your college", href: "/feed" },
+    { icon: "heart", label: "Feed", detail: "Posts and questions from your campus", href: "/feed" },
     { icon: "calendar", label: "Calendar", detail: "Events, exams and holidays", href: "/calendar" },
     { icon: "file", label: "Resources", detail: "Slides, notes and readings", href: "/resources" },
     { icon: "search", label: "Search", detail: "People, messages, notices and work", href: "/search" },

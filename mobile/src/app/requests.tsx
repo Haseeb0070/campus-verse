@@ -134,7 +134,7 @@ function RequestRow({ r }: { r: RepRequest }) {
       </T>
       {r.can_decide ? (
         <View style={{ flexDirection: "row", gap: 10 }}>
-          <Button label="Approve" style={{ flex: 1 }} busy={answer.isPending} onPress={() => answer.mutate({ id: r.id, kind: "decide", yes: true })} />
+          <Button label="Approve" style={{ flex: 1 }} busy={answer.isPending} onPress={() => answer.mutate({ id: r.id, kind: "decide", yes: true, version: r.version })} />
           <Button label="Decline" variant="secondary" style={{ flex: 1 }} onPress={() => answer.mutate({ id: r.id, kind: "decide", yes: false })} />
         </View>
       ) : null}
@@ -174,6 +174,19 @@ function TeacherSettings({ mine }: { mine: RepsMine }) {
           label="Let CR and GR change my lectures without asking me"
           value={mine.without_approval}
           onChange={(v) => save.mutate({ without_approval: v })}
+        />
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T variant="body">Let them mark their own attendance</T>
+          <T variant="callout" tone="ink3">
+            Off: when a CR or GR takes attendance, their own mark is left for you. On: they mark themselves too. With approval on, you still see it before it counts.
+          </T>
+        </View>
+        <Toggle
+          label="Let CR and GR mark their own attendance"
+          value={mine.reps_mark_themselves ?? false}
+          onChange={(v) => save.mutate({ reps_mark_themselves: v })}
         />
       </View>
       {mine.blocked.length ? (

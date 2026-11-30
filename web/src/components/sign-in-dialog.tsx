@@ -44,7 +44,7 @@ export function SignInDialog({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="press absolute right-3 top-3 grid size-9 place-items-center rounded-full text-ink-2 hover:bg-fill"
+          className="press absolute right-3 top-3 grid size-9 place-items-center rounded-full text-ink-2 hover:bg-fill max-sm:size-11"
         >
           <CloseIcon className="size-5" />
         </button>

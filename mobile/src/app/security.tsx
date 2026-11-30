@@ -265,7 +265,7 @@ function CorrectionsCard() {
   return (
     <Card style={{ gap: 12 }}>
       <T variant="callout" tone="ink2">
-        Your name, email and courses come from the college. Ask them to fix anything that&rsquo;s wrong.
+        Your name, email and courses come from the campus. Ask them to fix anything that&rsquo;s wrong.
       </T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {TOPICS.map((t) => (

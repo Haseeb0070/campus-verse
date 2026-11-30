@@ -54,7 +54,7 @@ export function AdminToday() {
         ) : data ? (
           <View style={{ backgroundColor: p.field, borderRadius: radius.xl, padding: 20, gap: 18 }}>
             <T variant="caption" tone="onFieldMuted" style={{ letterSpacing: 0.3 }}>
-              {me?.institution?.name ?? "Your college"}
+              {me?.institution?.name ?? "Your campus"}
             </T>
             <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 18 }}>
               {figures(data).map((f) => (

@@ -146,7 +146,7 @@ export function AssignmentForm({ existing }: { existing?: Assignment }) {
           </p>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {existing ? (
             <div className={label}>
               Section
@@ -180,7 +180,7 @@ export function AssignmentForm({ existing }: { existing?: Assignment }) {
             className={`${field} h-auto resize-y py-3`} />
         </label>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className={label}>
             Opens
             <DateTimeField value={opens} onChange={setOpens} label="Opens" className={field} />
@@ -207,7 +207,7 @@ export function AssignmentForm({ existing }: { existing?: Assignment }) {
           </div>
         </fieldset>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className={label}>
             Points
             <input type="number" min={1} max={1000} value={points}

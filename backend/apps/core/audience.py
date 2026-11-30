@@ -25,6 +25,18 @@ def invalidate_context(user_id: int) -> None:
     cache.delete(_cache_key(user_id))
 
 
+def invalidate_contexts(user_ids) -> None:
+    """For bulk writes that skip signals. Clears now, and again once the transaction commits,
+    so a request that read the old rows mid-transaction can't leave a stale set cached."""
+    from django.db import transaction
+
+    keys = [_cache_key(uid) for uid in set(user_ids)]
+    if not keys:
+        return
+    cache.delete_many(keys)
+    transaction.on_commit(lambda: cache.delete_many(keys))
+
+
 def context_keys(user) -> frozenset[tuple[str, int]]:
     if not user.is_authenticated or user.institution_id is None:
         return frozenset()
@@ -132,13 +144,15 @@ def audience_user_ids(targets: list[tuple[str, int]], institution_id: int) -> se
         sections = _sections_in_scope(scope, pk, institution_id)
         people |= set(
             SectionEnrollment.objects.filter(
-                section__in=sections, status=SectionEnrollment.Status.ACTIVE
+                section__in=sections,
+                status=SectionEnrollment.Status.ACTIVE,
+                student__is_active=True,
             ).values_list("student_id", flat=True)
         )
         people |= set(
-            TeacherAssignment.objects.filter(section__in=sections).values_list(
-                "teacher_id", flat=True
-            )
+            TeacherAssignment.objects.filter(
+                section__in=sections, teacher__is_active=True
+            ).values_list("teacher_id", flat=True)
         )
     return people
 

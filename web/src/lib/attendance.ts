@@ -32,6 +32,8 @@ export interface Sheet {
   saved_at: string | null;
   locked: boolean;
   can_correct: boolean;
+  /** False for a CR/GR on a register the teacher took. */
+  can_change?: boolean;
   /** Not taken for this class, but another register for the subject that day blocks a new one. */
   taken_elsewhere: { meeting_id: number | null; time: string | null; taken_by: string } | null;
   marks: SheetMark[];
@@ -45,6 +47,8 @@ export interface SheetMark {
   note: string;
   college_roll: string;
   university_roll: string;
+  /** The CR/GR's own row: the teacher marks them. */
+  teacher_only?: boolean;
 }
 
 export interface QuickMatch {

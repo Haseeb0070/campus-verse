@@ -45,7 +45,7 @@ export default function ThemeScreen() {
   });
 
   const header = (
-    <StackHeader title="Theme" subtitle="The look of CampusVerse for everyone at your institution" />
+    <StackHeader title="Look and theme" subtitle="The look of CampusVerse for everyone at your campus" />
   );
 
   if (!allowed || saved.isError || !draft) {
@@ -54,7 +54,7 @@ export default function ThemeScreen() {
         {header}
         <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 32 }}>
           {!allowed ? (
-            <Empty icon="sun" title="Not for you" body="The theme is set by your institution's admins." />
+            <Empty icon="sun" title="Not for you" body="The theme is set by your campus's admins." />
           ) : saved.isError ? (
             <Failed message="Couldn't load the theme settings." onRetry={() => saved.refetch()} />
           ) : (

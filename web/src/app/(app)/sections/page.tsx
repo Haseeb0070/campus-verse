@@ -13,7 +13,7 @@ export default function SectionsPage() {
     conversations.data?.find((c) => c.section_id === sectionId)?.id;
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-5">
+    <div className="mx-auto flex max-w-4xl flex-col gap-5 2xl:max-w-6xl">
       <header>
         <p className="text-body font-semibold text-ink-2">Subjects you teach</p>
         <PageTitle className="mt-1 text-large-title font-bold" text="My subjects" />
@@ -29,7 +29,7 @@ export default function SectionsPage() {
         </div>
       )}
 
-      <ul className="grid gap-4 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
         {sections.data?.map((s) => {
           const chatId = chatFor(s.id);
           return (

@@ -11,6 +11,8 @@ export interface RepsMine {
   sections: Record<string, RepRole>;
   /** Teachers: CR/GR changes to their lectures go through without asking them first. */
   without_approval: boolean;
+  /** CR/GR may mark their own attendance in this teacher's subjects. */
+  reps_mark_themselves?: boolean;
   /** Teachers: CR/GRs they took the power back from ("I didn't know"). */
   blocked: { id: number; name: string }[];
 }
@@ -38,6 +40,8 @@ export interface RepRequest {
   decided_by: string;
   can_decide: boolean;
   can_reply: boolean;
+  /** Attendance requests: a fingerprint of the marks, sent back when approving. */
+  version?: string;
 }
 
 export function useRepsMine(enabled = true) {
@@ -66,16 +70,19 @@ export function useRepRequestsIf(enabled: boolean) {
 export function useRepAnswer() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, kind, yes }: { id: number; kind: "decide" | "reply"; yes: boolean }) =>
+    mutationFn: ({ id, kind, yes, version }: { id: number; kind: "decide" | "reply"; yes: boolean; version?: string }) =>
       apiFetch<RepRequest>(`/api/reps/requests/${id}/${kind}`, {
         method: "POST",
-        body: JSON.stringify(kind === "decide" ? { approve: yes } : { known: yes }),
+        // version: the attendance marks the teacher saw, so changed marks aren't approved unseen.
+        body: JSON.stringify(kind === "decide" ? { approve: yes, version: version ?? "" } : { known: yes }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["reps"] });
       qc.invalidateQueries({ queryKey: ["timetable"] });
       qc.invalidateQueries({ queryKey: ["notifications"] });
     },
+    // A refusal (say, the marks changed since) means the list is out of date: fetch it again.
+    onError: () => qc.invalidateQueries({ queryKey: ["reps"] }),
   });
 }
 

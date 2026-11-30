@@ -109,7 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const paused = ((err.body as { errors?: { code?: string; message?: string }[] } | null)?.errors ?? []).find(
             (e) => e.code === "institution_paused",
           );
-          if (paused) return { ok: false, error: paused.message ?? "CampusVerse is paused for your college right now." };
+          if (paused) return { ok: false, error: paused.message ?? "CampusVerse is paused for your campus right now." };
           return { ok: false, error: "That email and password don't match. Check them and try again." };
         }
         return { ok: false, error: firstMessage(err, "Something went wrong. Try again.") };

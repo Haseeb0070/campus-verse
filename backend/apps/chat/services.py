@@ -72,6 +72,34 @@ def get_conversation_for(user, conversation_id: int) -> Conversation:
     return conversation
 
 
+def section_access_removed(user_ids, section_ids) -> None:
+    """These people may have just lost these sections (dropped, unassigned, section closed):
+    end the live subscription of anyone who no longer has access, instead of letting it run
+    until their subscription token expires."""
+    user_ids, section_ids = set(user_ids), set(section_ids)
+    if not user_ids or not section_ids:
+        return
+    convs = Conversation.objects.filter(section_id__in=section_ids).only("pk", "section_id")
+    for conv in convs:
+        still = set(
+            SectionEnrollment.objects.filter(
+                section_id=conv.section_id,
+                student_id__in=user_ids,
+                status=SectionEnrollment.Status.ACTIVE,
+                section__status=Section.Status.ACTIVE,
+            ).values_list("student_id", flat=True)
+        ) | set(
+            TeacherAssignment.objects.filter(
+                section_id=conv.section_id,
+                teacher_id__in=user_ids,
+                section__status=Section.Status.ACTIVE,
+            ).values_list("teacher_id", flat=True)
+        )
+        gone = user_ids - still
+        realtime.unsubscribe(gone, conv.channel)
+        realtime.unsubscribe(gone, conv.typing_channel)
+
+
 def ensure_section_conversations(user) -> None:
     sections = Section.objects.filter(
         pk__in=member_section_ids(user), conversation__isnull=True
@@ -85,6 +113,20 @@ def ensure_section_conversations(user) -> None:
                 "title": f"{section.offering.course.code} · {section.code}",
             },
         )
+
+
+def _section_joined_at(user) -> dict:
+    """section id -> when this person joined it (enrolled, or was assigned to teach it)."""
+    joined: dict = {}
+    rows = list(
+        SectionEnrollment.objects.filter(
+            student=user, status=SectionEnrollment.Status.ACTIVE
+        ).values_list("section_id", "created_at")
+    ) + list(TeacherAssignment.objects.filter(teacher=user).values_list("section_id", "created_at"))
+    for section_id, created_at in rows:
+        if section_id not in joined or created_at < joined[section_id]:
+            joined[section_id] = created_at
+    return joined
 
 
 def conversations_for(user) -> list[ConversationSummary]:
@@ -110,6 +152,7 @@ def conversations_for(user) -> list[ConversationSummary]:
     moderated = set(
         TeacherAssignment.objects.filter(teacher=user).values_list("section_id", flat=True)
     )
+    joined = _section_joined_at(user)
     summaries = []
     for conv in conversations:
         last = (
@@ -118,13 +161,13 @@ def conversations_for(user) -> list[ConversationSummary]:
             .order_by("-id")
             .first()
         )
-        unread = (
-            Message.objects.filter(
-                conversation=conv, id__gt=read_marks.get(conv.pk, 0), deleted_at__isnull=True
-            )
-            .exclude(sender=user)
-            .aggregate(n=Count("id"))["n"]
+        unread_qs = Message.objects.filter(
+            conversation=conv, id__gt=read_marks.get(conv.pk, 0), deleted_at__isnull=True
         )
+        if conv.kind == Conversation.Kind.SECTION and conv.section_id in joined:
+            # Someone who joins a class late starts at zero, not with its whole history unread.
+            unread_qs = unread_qs.filter(created_at__gt=joined[conv.section_id])
+        unread = unread_qs.exclude(sender=user).aggregate(n=Count("id"))["n"]
         summaries.append(
             ConversationSummary(
                 conversation=conv,
@@ -156,6 +199,12 @@ def list_messages(conversation: Conversation, *, before_id: int | None = None, l
 
 
 def mark_read(user, conversation: Conversation, message_id: int) -> None:
+    """Move this person's read position forward to `message_id`, which must be a message in this
+    conversation (so it can never point past the newest one, or into another chat)."""
+    if message_id <= 0:
+        return
+    if not Message.objects.filter(conversation=conversation, pk=message_id).exists():
+        raise ValidationError("That message isn't in this conversation.")
     member, _ = ConversationMember.objects.get_or_create(
         conversation=conversation,
         user=user,
@@ -230,10 +279,12 @@ def send_message(user, conversation: Conversation, *, body: str, client_id: uuid
     ).first()
     if existing is not None:
         return existing, False
-    check_request_allows_sending(user, conversation)
 
     try:
         with transaction.atomic():
+            # Inside the transaction and under a row lock, so two parallel sends can't both
+            # pass the "one message per request" count.
+            check_request_allows_sending(user, conversation)
             message = Message.objects.create(
                 institution_id=conversation.institution_id,
                 conversation=conversation,
@@ -364,10 +415,18 @@ def awaiting_my_answer(user, conversation: Conversation) -> bool:
 
 
 def check_request_allows_sending(user, conversation: Conversation) -> None:
-    """Until a request is accepted, only the person asking may write, and only a short opener."""
+    """Until a request is accepted, only the person asking may write, and only a short opener.
+    Call inside a transaction: the conversation row is locked until it commits."""
     if conversation.kind != Conversation.Kind.DIRECT:
         return
-    conversation.refresh_from_db(fields=["request_status", "requested_by"])  # may have just changed
+    # Lock the row (and read the latest request state, which may have just changed).
+    locked = (
+        Conversation.objects.select_for_update()
+        .values("request_status", "requested_by_id")
+        .get(pk=conversation.pk)
+    )
+    conversation.request_status = locked["request_status"]
+    conversation.requested_by_id = locked["requested_by_id"]
     status = conversation.request_status
     if status == Conversation.Request.DECLINED:
         raise PermissionDenied("This message request was declined.")

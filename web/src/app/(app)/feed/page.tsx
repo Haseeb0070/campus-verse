@@ -60,7 +60,7 @@ export default function FeedPage() {
 
       {feed.hasNextPage && (
         <button onClick={() => feed.fetchNextPage()} disabled={feed.isFetchingNextPage}
-          className="press mx-auto h-10 rounded-full bg-fill-strong px-5 text-footnote font-semibold">
+          className="press mx-auto h-10 rounded-full bg-fill-strong px-5 text-footnote font-semibold max-sm:h-11">
           {feed.isFetchingNextPage ? "Loading…" : "Show older posts"}
         </button>
       )}
@@ -129,7 +129,7 @@ function Composer() {
           </span>
         )}
         <button type="submit" disabled={busy}
-          className="press ml-auto h-10 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60">
+          className="press ml-auto h-10 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
           {busy ? "Posting…" : "Post"}
         </button>
       </div>

@@ -62,6 +62,25 @@ def _guard_owner(admin, person) -> None:
         raise PermissionDenied("Only the CampusVerse platform owner can change this account.")
 
 
+# Said when an email belongs to an account outside the admin's own college: an admin must not
+# learn who has accounts at other colleges.
+EMAIL_UNUSABLE = "That email can't be used. Use a different address."
+
+
+def _email_taken(admin, email: str, *, mine: str, exclude=None) -> None:
+    """Refuse an email someone already has: `mine` when they're at the admin's own college,
+    and a message that says nothing more when they're not."""
+    taken = User.objects.filter(email__iexact=email)
+    if exclude is not None:
+        taken = taken.exclude(pk=exclude.pk)
+    holder = taken.only("institution_id").first()
+    if holder is None:
+        return
+    if holder.institution_id == admin.institution_id:
+        raise ValidationError(mine)
+    raise ValidationError(EMAIL_UNUSABLE)
+
+
 def _not_owner_email(admin, email: str) -> None:
     """The addresses that make someone platform owner can't be given out by a college admin."""
     from django.conf import settings
@@ -116,8 +135,7 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
         raise ValidationError("Enter a valid email address.") from None
     if kind not in User.Kind.values:
         raise ValidationError("Choose student, teacher or staff.")
-    if User.objects.filter(email__iexact=email).exists():
-        raise ValidationError("Someone with that email already has an account.")
+    _email_taken(admin, email, mine="Someone with that email already has an account.")
     _not_owner_email(admin, email)
     if kind == User.Kind.STUDENT:
         from .platform import check_student_room
@@ -228,8 +246,7 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
         validate_email(email)
     except ValidationError:
         raise ValidationError("Enter a valid email address.") from None
-    if User.objects.filter(email__iexact=email).exclude(pk=person.pk).exists():
-        raise ValidationError("Someone else already has that email.")
+    _email_taken(admin, email, mine="Someone else already has that email.", exclude=person)
     if email != person.email.lower():
         _not_owner_email(admin, email)
     if kind not in User.Kind.values:

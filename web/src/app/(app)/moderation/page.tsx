@@ -104,18 +104,18 @@ function ReportCard({ report: r }: { report: QueuedReport }) {
       </label>
 
       <div className="flex flex-wrap justify-end gap-2">
-        <button onClick={() => resolve("dismiss")} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">
+        <button onClick={() => resolve("dismiss")} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">
           Dismiss report
         </button>
-        <button onClick={() => resolve("hide")} className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent">
+        <button onClick={() => resolve("hide")} className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
           Hide {r.target_type}
         </button>
         {confirmRemove ? (
-          <button onClick={() => resolve("remove")} className="press h-10 rounded-full bg-danger px-4 text-footnote font-semibold text-on-accent">
+          <button onClick={() => resolve("remove")} className="press h-10 rounded-full bg-danger px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
             Remove for good
           </button>
         ) : (
-          <button onClick={() => setConfirmRemove(true)} className="press h-10 rounded-full px-4 text-footnote font-semibold text-danger-ink hover:bg-danger/10">
+          <button onClick={() => setConfirmRemove(true)} className="press h-10 rounded-full px-4 text-footnote font-semibold text-danger-ink hover:bg-danger/10 max-sm:h-11">
             Remove
           </button>
         )}

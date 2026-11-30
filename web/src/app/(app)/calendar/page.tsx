@@ -167,15 +167,15 @@ export default function CalendarPage() {
               <h2 className="text-title-2 font-bold">{monthLabel}</h2>
               <div className="flex items-center gap-1">
                 <button aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}
-                  className="press grid size-9 place-items-center rounded-full hover:bg-fill">
+                  className="press grid size-9 place-items-center rounded-full hover:bg-fill max-sm:size-11">
                   <ChevronLeftIcon className="size-5" />
                 </button>
                 <button onClick={() => { setMonth(monthStart(today)); setSelected(today); }}
-                  className="press h-9 rounded-full px-3 text-footnote font-semibold hover:bg-fill">
+                  className="press h-9 rounded-full px-3 text-footnote font-semibold hover:bg-fill max-sm:h-11">
                   Today
                 </button>
                 <button aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}
-                  className="press grid size-9 place-items-center rounded-full hover:bg-fill">
+                  className="press grid size-9 place-items-center rounded-full hover:bg-fill max-sm:size-11">
                   <ChevronRightIcon className="size-5" />
                 </button>
               </div>

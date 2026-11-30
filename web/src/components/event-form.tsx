@@ -144,7 +144,7 @@ export function EventForm({
             <Switch checked={allDay} onChange={setAllDay} label="All day" />
           </span>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className={label}>
             {allDay ? "From" : "Starts"}
             {allDay ? (
@@ -185,7 +185,7 @@ export function EventForm({
             </button>
           ))}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {mode !== "online" && (
             <label className={label}>
               Place

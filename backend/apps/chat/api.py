@@ -256,7 +256,10 @@ def download(request, file_id: int):
 @router.post("/conversations/{conversation_id}/read", response={204: None})
 def mark_read(request, conversation_id: int, payload: ReadIn):
     conv = _conversation(request, conversation_id)
-    services.mark_read(request.user, conv, payload.message_id)
+    try:
+        services.mark_read(request.user, conv, payload.message_id)
+    except ValidationError as err:
+        raise HttpError(422, err.messages[0]) from None
     return Status(204, None)
 
 

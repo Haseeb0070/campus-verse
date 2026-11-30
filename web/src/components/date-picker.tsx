@@ -207,11 +207,11 @@ export function DatePicker({
             </div>
             <div className="mt-2 flex justify-between border-t border-divider pt-2">
               <button type="button" onClick={() => choose(today)} disabled={outOfRange(today)}
-                className="press rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill-strong disabled:opacity-40">
+                className="press rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill-strong disabled:opacity-40 inline-flex items-center justify-center max-sm:min-h-11">
                 Today
               </button>
               <button type="button" onClick={() => close()}
-                className="press rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill-strong">
+                className="press rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
                 Close
               </button>
             </div>

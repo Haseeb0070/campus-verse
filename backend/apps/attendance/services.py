@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.academic.models import Section
@@ -134,10 +134,22 @@ def save(user, section: Section, day: date, meeting_id: int | None,
         raise ValidationError("You can't take attendance for a future class.")
     if _closed(day, user.institution) and not can_correct(user, section):
         raise PermissionDenied("It's been more than 48 hours. Ask a coordinator to correct it.")
-    if meeting_id is not None and not ClassMeeting.objects.filter(
-        pk=meeting_id, section=section
-    ).exists():
-        raise ValidationError("That class isn't in this section's timetable.")
+    meeting = None
+    if meeting_id is not None:
+        meeting = ClassMeeting.objects.filter(pk=meeting_id, section=section).select_related(
+            "section__offering__term").first()
+        if meeting is None:
+            raise ValidationError("That class isn't in this section's timetable.")
+        _check_meets(meeting, day)
+    else:
+        term = section.offering.term
+        if not term.starts_on <= day <= term.ends_on:
+            raise ValidationError("That date isn't in this subject's term.")
+    staff = is_teacher(user, section) or can_correct(user, section)
+    if not staff and not own_mark_allowed(user, section):
+        # A CR/GR takes the class's attendance, but their own mark is the teacher's call unless
+        # the teacher allows it: it's left as it was (the screens send the whole list).
+        marks = {k: v for k, v in marks.items() if k != user.pk}
     enrolled = {s.pk for s in roster(section)}
     for student_id, (status, note) in marks.items():
         if student_id not in enrolled:
@@ -147,20 +159,32 @@ def save(user, section: Section, day: date, meeting_id: int | None,
         if len(note or "") > 200:
             raise ValidationError("Notes can be up to 200 characters.")
 
+    # Lock the section first: two people starting the same register at once then queue up here
+    # instead of both creating one (a row lock on a register that doesn't exist yet locks nothing).
+    Section.objects.select_for_update().filter(pk=section.pk).first()
     session = AttendanceSession.objects.select_for_update().filter(
         section=section, date=day, meeting_id=meeting_id).first()
     first_time = session is None
     if not first_time and not change:
         raise AlreadyTaken(f"Attendance for this class was already taken by {session.taken_by}. "
                            "Use Change to edit it.")
+    if not first_time and not staff and session.taken_by_id != user.pk:
+        # A CR/GR changes only a register they took; the teacher's own register is the teacher's.
+        raise PermissionDenied(f"{session.taken_by} took this register, so only they or a "
+                               "coordinator can change it.")
     if first_time and same_day_session(section, day, meeting_id):
         raise AlreadyTaken("Attendance for this subject is already taken today. "
                            "Open that class and use Change to edit it.")
     if first_time:
-        session = AttendanceSession.objects.create(
-            institution_id=section.institution_id, section=section, date=day,
-            meeting_id=meeting_id, taken_by=user,
-        )
+        try:
+            with transaction.atomic():
+                session = AttendanceSession.objects.create(
+                    institution_id=section.institution_id, section=section, date=day,
+                    meeting_id=meeting_id, taken_by=user,
+                )
+        except IntegrityError:
+            raise AlreadyTaken("Someone else just took attendance for this class. Open it and "
+                               "use Change to edit it.") from None
     existing = {r.student_id: r for r in session.records.select_for_update()}
     changes = {}
     for student_id, (status, note) in marks.items():
@@ -182,12 +206,37 @@ def save(user, section: Section, day: date, meeting_id: int | None,
     elif changes:
         audit.record(actor=user, action="attendance.corrected", target=session,
                      changes={str(k): v for k, v in changes.items()})
-    if not (is_teacher(user, section) or can_correct(user, section)):
-        # A CR or GR took it: the teacher is told, and may need to approve it first.
-        from apps.classreps.services import rep_took_attendance
+    from apps.classreps.services import rep_took_attendance, staff_saved_attendance
 
-        rep_took_attendance(user, section, session)
+    if staff:
+        # A teacher or coordinator saving it vouches for it: it counts, and any CR/GR request
+        # waiting on it is settled.
+        staff_saved_attendance(user, session)
+    else:
+        # A CR or GR took or changed it: the teacher is told, and may need to approve it first.
+        rep_took_attendance(user, section, session, changed=not first_time and bool(changes))
     return session
+
+
+def own_mark_allowed(user, section: Section) -> bool:
+    """Whether a CR/GR may mark themselves in this subject: when its teachers allow it."""
+    from apps.classreps.services import may_mark_themselves
+
+    return may_mark_themselves(section)
+
+
+def _check_meets(meeting: ClassMeeting, day: date) -> None:
+    """The class meets that day: its weekday in the term, or a day it was moved to."""
+    from apps.scheduling.models import ScheduleChange
+
+    term = meeting.section.offering.term
+    if not term.starts_on <= day <= term.ends_on:
+        raise ValidationError("That date isn't in this subject's term.")
+    if day.weekday() == meeting.weekday:
+        return
+    if ScheduleChange.objects.filter(meeting=meeting, new_date=day).exists():
+        return
+    raise ValidationError("This class doesn't meet on that date.")
 
 
 def _summary(records) -> dict:
@@ -204,8 +253,10 @@ def _summary(records) -> dict:
 
 
 def section_report(user, section: Section) -> dict:
+    """The whole class's attendance over the term: its teachers, coordinators and admins only.
+    A CR/GR takes attendance but doesn't see classmates' totals or notes."""
     require_enabled(user.institution)
-    if not can_take(user, section):
+    if not (is_teacher(user, section) or can_correct(user, section)):
         raise PermissionDenied("Only this section's teachers can see its attendance.")
     records = list(AttendanceRecord.objects.filter(session__section=section,
                                                    session__confirmed=True)
