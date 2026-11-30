@@ -74,6 +74,14 @@ export const ManageIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Several colleges: the platform console. */
+export const PlatformIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path className="duo" d="M3.5 20.5v-9l5-3 5 3v9z" />
+    <path d="M13.5 20.5V8l7 3.5v9M2 20.5h20M6.5 14h4M6.5 17h4M16.5 14h1.5M16.5 17h1.5" />
+  </Icon>
+);
+
 export const BellIcon = (p: IconProps) => (
   <Icon {...p}>
     <path className="duo" d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z" />

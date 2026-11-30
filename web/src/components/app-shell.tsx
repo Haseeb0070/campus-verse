@@ -30,6 +30,7 @@ import {
   FlagIcon,
   LogoMark,
   ManageIcon,
+  PlatformIcon,
   MoreIcon,
   NoticesIcon,
   PersonIcon,
@@ -286,6 +287,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : user.roles.includes("department_coordinator")
         ? [{ href: "/manage/academic", label: "Department", Icon: ManageIcon, group: "Administration" as const }]
         : []),
+    ...(user.platform_owner
+      ? [{ href: "/platform", label: "Platform", Icon: PlatformIcon, group: "Administration" as const }]
+      : []),
   ];
   // Phones get four tabs; everything else sits under More.
   const primaryHrefs = hasClasses ? ["/today", "/timetable", "/assignments", "/chat"] : ["/today", "/notices", "/chat", "/manage"];

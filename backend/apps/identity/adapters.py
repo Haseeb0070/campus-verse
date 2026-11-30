@@ -1,6 +1,7 @@
 import ipaddress
 
 from allauth.account.adapter import DefaultAccountAdapter
+from django import forms
 from django.conf import settings
 
 
@@ -17,6 +18,16 @@ def _valid_ip(value: str) -> str | None:
 
 
 class AccountAdapter(DefaultAccountAdapter):
+    def authenticate(self, request, **credentials):
+        """A paused college's people can't sign in. Said only after the right password, so it
+        tells nobody else whether a college is paused."""
+        from apps.administration.platform import PAUSED_MESSAGE, is_paused_for
+
+        user = super().authenticate(request, **credentials)
+        if user is not None and is_paused_for(user):
+            raise forms.ValidationError(PAUSED_MESSAGE, code="institution_paused")
+        return user
+
     def is_open_for_signup(self, request):
         # Accounts come from admin invites or imports (SRS FR-AUTH-06).
         return settings.CAMPUSVERSE_OPEN_SIGNUP

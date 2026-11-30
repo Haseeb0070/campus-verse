@@ -12,6 +12,7 @@ from ninja.security import django_auth
 from apps.academic.api import router as sections_router
 from apps.administration.api import router as manage_router
 from apps.administration.cohorts_api import router as cohorts_router
+from apps.administration.platform_api import router as platform_router
 from apps.administration.structure_api import router as structure_router
 from apps.administration.timetable_api import router as weekly_router
 from apps.assignments.api import router as assignments_router
@@ -38,7 +39,11 @@ class AppSessionAuth(XSessionTokenAuth):
     No CSRF check: a header the app sets by hand isn't sent along by a browser on its own."""
 
     def __call__(self, request):
+        from apps.administration.platform import is_paused_for
+
         user = super().__call__(request)
+        if user is not None and is_paused_for(user):
+            return None  # the college is paused: the app shows the sign-in screen
         if user is not None:
             request.user = user
         return user
@@ -174,6 +179,7 @@ api.add_router("/notifications", notifications_router)
 api.add_router("/manage/structure", structure_router)
 api.add_router("/manage/sections", cohorts_router)
 api.add_router("/manage/timetable", weekly_router)
+api.add_router("/platform", platform_router)
 api.add_router("/manage", manage_router)
 api.add_router("/feed", feed_router)
 api.add_router("/resources", resources_router)

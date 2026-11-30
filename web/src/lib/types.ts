@@ -34,6 +34,8 @@ export interface Me {
     attendance_visible_to_students: boolean;
   } | null;
   roles: string[];
+  /** Runs CampusVerse itself: sees the Platform console. */
+  platform_owner?: boolean;
   sections: {
     id: number;
     code: string;

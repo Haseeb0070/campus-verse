@@ -36,6 +36,11 @@ export async function signIn(email: string, password: string, retried = false): 
     }
     if (err instanceof ApiError && err.status === 400) {
       const codes = ((err.body as { errors?: { code?: string }[] } | null)?.errors ?? []).map((e) => e.code);
+      if (codes.includes("institution_paused")) {
+        const message = ((err.body as { errors?: { code?: string; message?: string }[] } | null)?.errors ?? [])
+          .find((e) => e.code === "institution_paused")?.message;
+        return { ok: false, error: message ?? "CampusVerse is paused for your college right now." };
+      }
       if (codes.includes("too_many_login_attempts")) {
         return { ok: false, error: "Too many wrong passwords for this account. Wait 5 minutes, then try again, or use Forgot password." };
       }

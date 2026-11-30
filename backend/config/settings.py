@@ -61,6 +61,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "apps.identity.middleware.PausedCollegeMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
 ]
 
@@ -262,6 +263,8 @@ CAMPUSVERSE_CRON_SECRET = env("CRON_SECRET", default="")
 CAMPUSVERSE_IN_PROCESS_JOBS = env.bool("IN_PROCESS_JOBS", default=not DEBUG and not REDIS_URL)
 # Whose theme the public pages (landing, sign-in) show; empty means the first active institution.
 CAMPUSVERSE_PUBLIC_INSTITUTION = env("PUBLIC_INSTITUTION", default="")
+# Who runs CampusVerse itself (the Platform console): comma-separated emails.
+CAMPUSVERSE_PLATFORM_OWNERS = env.list("PLATFORM_OWNERS", default=[])
 DATA_UPLOAD_MAX_NUMBER_FILES = 10
 
 SESSION_COOKIE_HTTPONLY = True

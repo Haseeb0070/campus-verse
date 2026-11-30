@@ -106,6 +106,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
         }
         if (err instanceof ApiError && err.status === 400) {
+          const paused = ((err.body as { errors?: { code?: string; message?: string }[] } | null)?.errors ?? []).find(
+            (e) => e.code === "institution_paused",
+          );
+          if (paused) return { ok: false, error: paused.message ?? "CampusVerse is paused for your college right now." };
           return { ok: false, error: "That email and password don't match. Check them and try again." };
         }
         return { ok: false, error: firstMessage(err, "Something went wrong. Try again.") };

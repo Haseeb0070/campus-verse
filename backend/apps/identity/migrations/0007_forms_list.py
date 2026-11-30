@@ -93,8 +93,8 @@ def forward(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [
         ("identity", "0006_college_roll"),
-        ("enrollment", "__latest__"),
-        ("academic", "__latest__"),
+        ("enrollment", "0002_initial"),
+        ("academic", "0007_sections_into_cohorts"),
     ]
 
     operations = [migrations.RunPython(forward, migrations.RunPython.noop)]

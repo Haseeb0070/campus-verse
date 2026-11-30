@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 from ninja import Router, Schema, Status
 
 from apps.academic.models import Section
+from apps.identity.roles import is_platform_owner
 from apps.scheduling.services import member_section_ids
 
 from . import profile
@@ -47,6 +48,8 @@ class MeOut(Schema):
     read_receipts: bool
     institution: InstitutionOut | None
     roles: list[str]
+    # Runs CampusVerse itself: sees the Platform console.
+    platform_owner: bool = False
     sections: list[SectionOut]
 
 
@@ -80,6 +83,7 @@ def me(request):
         "read_receipts": user.read_receipts,
         "institution": user.institution,
         "roles": sorted({r.role for r in user.roles.filter(institution_id=user.institution_id)}),
+        "platform_owner": is_platform_owner(user),
         "sections": [
             {
                 "id": s.pk,

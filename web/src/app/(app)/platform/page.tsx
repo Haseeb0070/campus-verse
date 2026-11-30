@@ -1,0 +1,340 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { PageTitle } from "@/components/page-title";
+import { Select } from "@/components/select";
+import { apiFetch, errorDetail } from "@/lib/api";
+import { formatDateTime, relativeTime } from "@/lib/format";
+import { type College, usePlatform } from "@/lib/platform";
+import { useMe } from "@/lib/queries";
+
+const field =
+  "h-11 w-full rounded-control border border-transparent bg-[var(--cv-bg)] px-3 text-body outline-none focus:border-accent";
+const label = "flex flex-col gap-1.5 text-footnote font-semibold text-ink-2";
+
+function useZones() {
+  return useMemo(() => {
+    let zones: string[] = ["Asia/Karachi"];
+    try {
+      zones = (Intl as unknown as { supportedValuesOf: (k: string) => string[] }).supportedValuesOf("timeZone");
+    } catch {
+      // Older browsers: Karachi only, the usual one.
+    }
+    return zones.map((z) => ({ value: z, label: z.replace(/_/g, " ") }));
+  }, []);
+}
+
+const domainsOf = (text: string) => text.split(/[\s,;]+/).map((d) => d.trim()).filter(Boolean);
+
+/**
+ * The platform console: whoever runs CampusVerse sees every college, adds new ones with their
+ * first admin, keeps their details and email domains, and can pause one. Each college's own
+ * admins run everything inside it from Manage.
+ */
+export default function PlatformPage() {
+  const me = useMe().data;
+  const platform = usePlatform(!!me?.platform_owner);
+  const [adding, setAdding] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const colleges = platform.data?.colleges ?? [];
+  const active = colleges.filter((c) => c.active);
+  const totals = {
+    colleges: colleges.length,
+    students: active.reduce((n, c) => n + c.students, 0),
+    teachers: active.reduce((n, c) => n + c.teachers, 0),
+  };
+
+  if (me && !me.platform_owner) {
+    return (
+      <p className="glass mx-auto max-w-xl rounded-card p-6 text-body">
+        The platform console is only for whoever runs CampusVerse itself.
+      </p>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-body font-semibold text-ink-2">CampusVerse</p>
+          <PageTitle className="mt-1 text-large-title font-bold" text="Platform" />
+        </div>
+        <button onClick={() => { setAdding((a) => !a); setMessage(null); }} aria-expanded={adding}
+          className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent">
+          {adding ? "Close" : "Add a college"}
+        </button>
+      </header>
+
+      {platform.data && (
+        <div className="grid grid-cols-3 gap-3">
+          {([["Colleges", totals.colleges], ["Students", totals.students], ["Teachers", totals.teachers]] as const).map(([t, n]) => (
+            <div key={t} className="glass rounded-[20px] p-4">
+              <p className="text-caption font-semibold text-ink-2">{t}</p>
+              <p className="text-title-1 font-bold tabular-nums">{n}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {message && <p role="status" className="glass rounded-row px-4 py-3 text-footnote text-success-ink">{message}</p>}
+      {adding && <AddCollege onDone={(text) => { setAdding(false); if (text) setMessage(text); }} />}
+      {platform.isPending && me?.platform_owner && <p className="text-body text-ink-2">Loading…</p>}
+      {platform.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(platform.error, "Couldn't load the colleges.")}</p>}
+
+      <ul className="flex flex-col gap-4">
+        {colleges.map((c) => <CollegeCard key={c.id} college={c} onMessage={setMessage} />)}
+      </ul>
+    </div>
+  );
+}
+
+function AddCollege({ onDone }: { onDone: (message?: string) => void }) {
+  const queryClient = useQueryClient();
+  const zones = useZones();
+  const [f, setF] = useState({ name: "", short_name: "", timezone: "Asia/Karachi", domains: "",
+    admin_email: "", admin_first_name: "", admin_last_name: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!f.name.trim()) return setError("Enter the college's name.");
+    if (!f.admin_email.trim() || !f.admin_first_name.trim()) return setError("Enter the first admin's name and email.");
+    setBusy(true);
+    setError(null);
+    try {
+      const college = await apiFetch<College>("/api/platform/colleges", {
+        method: "POST",
+        body: JSON.stringify({ name: f.name, short_name: f.short_name, timezone: f.timezone,
+          email_domains: domainsOf(f.domains), admin_email: f.admin_email,
+          admin_first_name: f.admin_first_name, admin_last_name: f.admin_last_name }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["platform"] });
+      onDone(`${college.name} is added. ${f.admin_email.trim()} has an email with a link to set their password.`);
+    } catch (err) {
+      setError(errorDetail(err, "Couldn't add the college."));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="glass arrive flex flex-col gap-4 rounded-card p-6" aria-label="Add a college">
+      <div>
+        <h2 className="text-headline font-semibold">Add a college</h2>
+        <p className="text-footnote text-ink-2">
+          It starts empty. Its first admin gets an email to set a password, then adds their people, subjects and
+          timetable from Manage.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={`${label} sm:col-span-2`}>
+          College name
+          <input value={f.name} onChange={(e) => set("name")(e.target.value)} className={field} placeholder="Government College of Science, Faisalabad" />
+        </label>
+        <label className={label}>
+          Short name
+          <input value={f.short_name} onChange={(e) => set("short_name")(e.target.value)} className={field} placeholder="GCSF" maxLength={32} />
+        </label>
+        <label className={label}>
+          Time zone
+          <Select value={f.timezone} onChange={set("timezone")} label="Time zone" className={field} options={zones} />
+        </label>
+        <label className={`${label} sm:col-span-2`}>
+          Email domains
+          <input value={f.domains} onChange={(e) => set("domains")(e.target.value)} className={field} placeholder="college.edu.pk" />
+          <span className="font-normal text-ink-3">The college&apos;s own email addresses end in these. Separate several with commas. Leave it empty if its people use Gmail and the like.</span>
+        </label>
+        <p className="text-footnote font-semibold text-ink sm:col-span-2">First admin</p>
+        <label className={label}>
+          First name
+          <input value={f.admin_first_name} onChange={(e) => set("admin_first_name")(e.target.value)} className={field} />
+        </label>
+        <label className={label}>
+          Last name
+          <input value={f.admin_last_name} onChange={(e) => set("admin_last_name")(e.target.value)} className={field} />
+        </label>
+        <label className={`${label} sm:col-span-2`}>
+          Email
+          <input type="email" value={f.admin_email} onChange={(e) => set("admin_email")(e.target.value)} className={field}
+            placeholder="admin@college.edu.pk" autoComplete="off" />
+        </label>
+      </div>
+      {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
+      <div className="flex justify-end gap-3">
+        <button type="button" onClick={() => onDone()} className="press h-11 rounded-full bg-fill-strong px-5 text-body font-semibold">Cancel</button>
+        <button type="submit" disabled={busy} className="press h-11 rounded-full bg-accent px-5 text-body font-semibold text-on-accent disabled:opacity-60">
+          {busy ? "Adding…" : "Add college and invite admin"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+type Panel = null | "edit" | "admin" | "pause";
+
+function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (m: string) => void }) {
+  const [panel, setPanel] = useState<Panel>(null);
+  const toggle = (p: Panel) => setPanel((x) => (x === p ? null : p));
+  const seen = c.last_seen ? `Last sign-in ${relativeTime(c.last_seen)}` : "Nobody has signed in yet";
+
+  return (
+    <li className={`glass flex flex-col gap-3 rounded-card p-5 ${c.active ? "" : "opacity-90"}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="flex flex-wrap items-center gap-2 text-title-3 font-bold">
+            {c.name}
+            {c.short_name && <span className="text-body font-semibold text-ink-3">{c.short_name}</span>}
+            {c.yours && <span className="rounded-full bg-accent/12 px-2 py-0.5 text-caption font-semibold text-accent-ink">Your college</span>}
+            <span className={`rounded-full px-2 py-0.5 text-caption font-semibold ${c.active ? "bg-success/15 text-success-ink" : "bg-warning/18 text-ink"}`}>
+              {c.active ? "Active" : "Paused"}
+            </span>
+          </h2>
+          <p className="mt-1 text-footnote text-ink-2">
+            {c.email_domains.length ? c.email_domains.map((d) => `@${d}`).join(", ") : "No email domain"} · {c.timezone.replace(/_/g, " ")} · Added {formatDateTime(c.created_at)}
+          </p>
+          {!c.active && (
+            <p className="mt-1 text-footnote text-ink">
+              Paused {c.paused_at ? relativeTime(c.paused_at) : ""}{c.paused_reason ? `: ${c.paused_reason}` : "."} Its people can&apos;t sign in.
+            </p>
+          )}
+        </div>
+        <div className="flex gap-4 text-right">
+          {([["Students", c.students], ["Teachers", c.teachers], ["People", c.people]] as const).map(([t, n]) => (
+            <div key={t}>
+              <p className="text-title-2 font-bold tabular-nums">{n}</p>
+              <p className="text-caption text-ink-2">{t}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
+        <p className="text-footnote text-ink-2">
+          <span className="font-semibold text-ink">Admins: </span>
+          {c.admins.length === 0 ? "none yet" : c.admins.map((a) => `${a.name} (${a.email}${a.invited ? ", invited" : ""})`).join(" · ")}
+          <span className="text-ink-3"> · {seen}</span>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => toggle("edit")} aria-expanded={panel === "edit"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Edit details</button>
+          <button onClick={() => toggle("admin")} aria-expanded={panel === "admin"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Add an admin</button>
+          {!c.yours && (
+            <button onClick={() => toggle("pause")} aria-expanded={panel === "pause"}
+              className={`press h-9 rounded-full px-3.5 text-footnote font-semibold ${c.active ? "text-danger-ink" : "bg-success/15 text-success-ink"}`}>
+              {c.active ? "Pause" : "Resume"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {panel === "edit" && <EditCollege college={c} onDone={(m) => { setPanel(null); if (m) onMessage(m); }} />}
+      {panel === "admin" && <AddAdmin college={c} onDone={(m) => { setPanel(null); if (m) onMessage(m); }} />}
+      {panel === "pause" && <PauseCollege college={c} onDone={(m) => { setPanel(null); if (m) onMessage(m); }} />}
+    </li>
+  );
+}
+
+function useCall(onDone: (m?: string) => void) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function call(path: string, method: string, body: unknown, done: string, fallback: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(path, { method, body: JSON.stringify(body) });
+      await queryClient.invalidateQueries({ queryKey: ["platform"] });
+      onDone(done);
+    } catch (err) {
+      setError(errorDetail(err, fallback));
+      setBusy(false);
+    }
+  }
+  return { busy, error, call };
+}
+
+function PanelShell({ title, children, error, busy, action, onCancel, onSubmit, danger }: {
+  title: string; children: React.ReactNode; error: string | null; busy: boolean; action: string;
+  onCancel: () => void; onSubmit: () => void; danger?: boolean;
+}) {
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} noValidate className="arrive flex flex-col gap-3 rounded-row bg-fill p-4" aria-label={title}>
+      <p className="text-headline font-semibold">{title}</p>
+      {children}
+      {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold">Cancel</button>
+        <button type="submit" disabled={busy}
+          className={`press h-10 rounded-full px-4 text-footnote font-semibold disabled:opacity-60 ${danger ? "bg-danger text-white" : "bg-accent text-on-accent"}`}>
+          {busy ? "Saving…" : action}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function EditCollege({ college: c, onDone }: { college: College; onDone: (m?: string) => void }) {
+  const zones = useZones();
+  const [name, setName] = useState(c.name);
+  const [short, setShort] = useState(c.short_name);
+  const [zone, setZone] = useState(c.timezone);
+  const [domains, setDomains] = useState(c.email_domains.join(", "));
+  const { busy, error, call } = useCall(onDone);
+  return (
+    <PanelShell title="Edit details" busy={busy} error={error} action="Save" onCancel={() => onDone()}
+      onSubmit={() => call(`/api/platform/colleges/${c.id}`, "PUT",
+        { name, short_name: short, timezone: zone, email_domains: domainsOf(domains) }, `${name} is updated.`, "Couldn't save.")}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={`${label} sm:col-span-2`}>College name<input value={name} onChange={(e) => setName(e.target.value)} className={field} /></label>
+        <label className={label}>Short name<input value={short} onChange={(e) => setShort(e.target.value)} className={field} maxLength={32} /></label>
+        <label className={label}>Time zone<Select value={zone} onChange={setZone} label="Time zone" className={field} options={zones} /></label>
+        <label className={`${label} sm:col-span-2`}>Email domains<input value={domains} onChange={(e) => setDomains(e.target.value)} className={field} placeholder="college.edu.pk" /></label>
+      </div>
+    </PanelShell>
+  );
+}
+
+function AddAdmin({ college: c, onDone }: { college: College; onDone: (m?: string) => void }) {
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const [email, setEmail] = useState("");
+  const { busy, error, call } = useCall(onDone);
+  return (
+    <PanelShell title={`Add an admin to ${c.short_name || c.name}`} busy={busy} error={error} action="Invite admin" onCancel={() => onDone()}
+      onSubmit={() => call(`/api/platform/colleges/${c.id}/admins`, "POST", { email, first_name: first, last_name: last },
+        `${email.trim()} is invited as an admin of ${c.name}.`, "Couldn't add the admin.")}>
+      <p className="text-footnote text-ink-2">A new account for this college; they get an email to set a password.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className={label}>First name<input value={first} onChange={(e) => setFirst(e.target.value)} className={field} /></label>
+        <label className={label}>Last name<input value={last} onChange={(e) => setLast(e.target.value)} className={field} /></label>
+        <label className={label}>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} autoComplete="off" /></label>
+      </div>
+    </PanelShell>
+  );
+}
+
+function PauseCollege({ college: c, onDone }: { college: College; onDone: (m?: string) => void }) {
+  const [reason, setReason] = useState("");
+  const { busy, error, call } = useCall(onDone);
+  if (!c.active) {
+    return (
+      <PanelShell title={`Resume ${c.name}?`} busy={busy} error={error} action="Resume" onCancel={() => onDone()}
+        onSubmit={() => call(`/api/platform/colleges/${c.id}/pause`, "POST", { paused: false }, `${c.name} is active again.`, "Couldn't resume it.")}>
+        <p className="text-footnote text-ink-2">Its {c.people} people can sign in again, and everything is as they left it.</p>
+      </PanelShell>
+    );
+  }
+  return (
+    <PanelShell title={`Pause ${c.name}?`} busy={busy} error={error} action="Pause college" danger onCancel={() => onDone()}
+      onSubmit={() => call(`/api/platform/colleges/${c.id}/pause`, "POST", { paused: true, reason }, `${c.name} is paused.`, "Couldn't pause it.")}>
+      <p className="text-footnote text-ink-2">
+        All {c.people} people are signed out and can&apos;t sign in until you resume it. Nothing is deleted.
+      </p>
+      <label className={label}>
+        Reason (only you see it)
+        <input value={reason} onChange={(e) => setReason(e.target.value)} className={field} maxLength={200} placeholder="Trial ended" />
+      </label>
+    </PanelShell>
+  );
+}

@@ -1,6 +1,17 @@
+from django.conf import settings
+
 from .models import RoleAssignment
 
 Role = RoleAssignment.Role
+
+
+def is_platform_owner(user) -> bool:
+    """Who runs CampusVerse itself, above every college: Django superusers, and the emails in
+    the PLATFORM_OWNERS setting (so no one's address is written into the code)."""
+    if not getattr(user, "is_authenticated", False) or not user.is_active:
+        return False
+    owners = {e.strip().lower() for e in settings.CAMPUSVERSE_PLATFORM_OWNERS if e.strip()}
+    return user.is_superuser or user.email.lower() in owners
 
 
 def is_institution_admin(user) -> bool:

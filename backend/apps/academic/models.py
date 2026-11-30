@@ -6,9 +6,19 @@ from apps.core.models import InstitutionScopedModel, TimeStampedModel
 
 class Institution(TimeStampedModel):
     name = models.CharField(max_length=200)
+    # What people call it ("GCS"), for tight spaces; the name is used when it's blank.
+    short_name = models.CharField(max_length=32, blank=True)
     slug = models.SlugField(unique=True)
     timezone = models.CharField(max_length=64, default="Asia/Karachi")
+    # Paused by the platform owner: its people are signed out and can't sign in. Nothing is
+    # deleted, and resuming brings everything back as it was.
     is_active = models.BooleanField(default=True)
+    paused_reason = models.CharField(max_length=200, blank=True)
+    paused_at = models.DateTimeField(null=True, blank=True)
+    # The college's own email domains ("gcslahore.edu.pk"): how the shared site tells colleges
+    # apart. Each domain belongs to one college. People on other domains (an admin can add anyone)
+    # still belong to the college that added them.
+    email_domains = models.JSONField(default=list, blank=True)
     # Attendance only exists once the institution approves it (SRS 5.12), and students only
     # see their own records if its policy allows.
     attendance_enabled = models.BooleanField(default=False)
