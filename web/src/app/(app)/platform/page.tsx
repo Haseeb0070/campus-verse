@@ -6,7 +6,7 @@ import { PageTitle } from "@/components/page-title";
 import { Select } from "@/components/select";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { formatDateTime, relativeTime } from "@/lib/format";
-import { type College, type CollegeRequest, useCollegeRequests, usePlatform } from "@/lib/platform";
+import { type College, type CollegeRequest, useCollegeRequests, useCollegeUsage, usePlatform } from "@/lib/platform";
 import { useMe } from "@/lib/queries";
 
 const field =
@@ -251,7 +251,81 @@ function RequestCard({ request: r, onMessage }: { request: CollegeRequest; onMes
   );
 }
 
-type Panel = null | "edit" | "admin" | "pause";
+type Panel = null | "usage" | "edit" | "limit" | "admin" | "pause";
+
+function bytes(n: number) {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+/** How much a college uses CampusVerse, for plans and pricing later. */
+function Usage({ college: c }: { college: College }) {
+  const usage = useCollegeUsage(c.id, true);
+  const u = usage.data;
+  if (usage.isPending) return <p className="rounded-row bg-fill p-4 text-footnote text-ink-2">Counting…</p>;
+  if (!u) return <p role="alert" className="rounded-row bg-fill p-4 text-footnote text-danger-ink">{errorDetail(usage.error, "Couldn't load the usage.")}</p>;
+  const people = u.students + u.teachers + u.staff;
+  const groups: [string, [string, string][]][] = [
+    ["People", [
+      ["Students", u.student_limit ? `${u.students} of ${u.student_limit}` : String(u.students)],
+      ["Teachers", String(u.teachers)],
+      ["Staff", String(u.staff)],
+    ]],
+    ["Signing in", [
+      ["Last 7 days", `${u.signed_in_7_days} of ${people}`],
+      ["Last 30 days", `${u.signed_in_30_days} of ${people}`],
+      ["Never yet", String(u.never_signed_in)],
+    ]],
+    ["Last 30 days", [
+      ["Messages", String(u.messages_30_days)],
+      ["Notices", String(u.notices_30_days)],
+      ["Feed posts", String(u.posts_30_days)],
+      ["Work handed in", String(u.submissions_30_days)],
+      ["Registers taken", String(u.attendance_30_days)],
+    ]],
+    ["Storage", [
+      ["Files", String(u.files)],
+      ["Space used", bytes(u.storage_bytes)],
+    ]],
+  ];
+  return (
+    <div className="arrive grid gap-3 rounded-row bg-fill p-4 sm:grid-cols-2 lg:grid-cols-4">
+      {groups.map(([title, rows]) => (
+        <dl key={title} className="flex flex-col gap-1">
+          <p className="mb-0.5 text-caption font-semibold uppercase tracking-wide text-ink-3">{title}</p>
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-3 text-footnote">
+              <dt className="text-ink-2">{k}</dt>
+              <dd className="font-semibold tabular-nums">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      ))}
+    </div>
+  );
+}
+
+function StudentLimit({ college: c, onDone }: { college: College; onDone: (m?: string) => void }) {
+  const [value, setValue] = useState(c.student_limit ? String(c.student_limit) : "");
+  const { busy, error, call } = useCall(onDone);
+  const limit = value.trim() ? Number(value.replace(/[^\d]/g, "")) : null;
+  return (
+    <PanelShell title="Student limit" busy={busy} error={error} action="Save limit" onCancel={() => onDone()}
+      onSubmit={() => call(`/api/platform/colleges/${c.id}/limit`, "POST", { student_limit: limit },
+        limit ? `${c.name} can have up to ${limit} students.` : `${c.name} has no student limit.`, "Couldn't save the limit.")}>
+      <p className="text-footnote text-ink-2">
+        For a plan or a trial: once {c.name} has this many active students, its admins can&apos;t add more. Nobody
+        already in is removed. Teachers and staff aren&apos;t counted. Leave it empty for no limit.
+      </p>
+      <label className={label}>
+        Most students allowed
+        <input value={value} onChange={(e) => setValue(e.target.value)} className={field} inputMode="numeric" placeholder="No limit" />
+      </label>
+    </PanelShell>
+  );
+}
+
 
 function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (m: string) => void }) {
   const [panel, setPanel] = useState<Panel>(null);
@@ -280,7 +354,7 @@ function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (
           )}
         </div>
         <div className="flex gap-4 text-right">
-          {([["Students", c.students], ["Teachers", c.teachers], ["People", c.people]] as const).map(([t, n]) => (
+          {([["Students", c.student_limit ? `${c.students}/${c.student_limit}` : c.students], ["Teachers", c.teachers], ["People", c.people]] as const).map(([t, n]) => (
             <div key={t}>
               <p className="text-title-2 font-bold tabular-nums">{n}</p>
               <p className="text-caption text-ink-2">{t}</p>
@@ -296,7 +370,11 @@ function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (
           <span className="text-ink-3"> · {seen}</span>
         </p>
         <div className="flex flex-wrap gap-2">
+          <button onClick={() => toggle("usage")} aria-expanded={panel === "usage"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Usage</button>
           <button onClick={() => toggle("edit")} aria-expanded={panel === "edit"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Edit details</button>
+          <button onClick={() => toggle("limit")} aria-expanded={panel === "limit"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">
+            {c.student_limit ? `Limit ${c.student_limit}` : "Student limit"}
+          </button>
           <button onClick={() => toggle("admin")} aria-expanded={panel === "admin"} className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">Add an admin</button>
           {!c.yours && (
             <button onClick={() => toggle("pause")} aria-expanded={panel === "pause"}
@@ -307,6 +385,8 @@ function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (
         </div>
       </div>
 
+      {panel === "usage" && <Usage college={c} />}
+      {panel === "limit" && <StudentLimit college={c} onDone={(m) => { setPanel(null); if (m) onMessage(m); }} />}
       {panel === "edit" && <EditCollege college={c} onDone={(m) => { setPanel(null); if (m) onMessage(m); }} />}
       {panel === "admin" && <AddAdmin college={c} onDone={(m) => { setPanel(null); if (m) onMessage(m); }} />}
       {panel === "pause" && <PauseCollege college={c} onDone={(m) => { setPanel(null); if (m) onMessage(m); }} />}

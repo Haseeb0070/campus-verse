@@ -19,6 +19,9 @@ class Institution(TimeStampedModel):
     # decides anything. Students, teachers and whole colleges may use personal addresses; a
     # person belongs to the college that added them.
     email_domains = models.JSONField(default=list, blank=True)
+    # Set by the platform owner (a plan, a trial): at most this many active students. Blank: no
+    # limit. Adding students beyond it is refused; nobody already in is removed.
+    student_limit = models.PositiveIntegerField(null=True, blank=True)
     # Attendance only exists once the institution approves it (SRS 5.12), and students only
     # see their own records if its policy allows.
     attendance_enabled = models.BooleanField(default=False)

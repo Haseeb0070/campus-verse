@@ -30,6 +30,33 @@ export interface College {
   admins: CollegeAdmin[];
   /** The platform owner's own college (can't be paused). */
   yours: boolean;
+  /** At most this many active students (a plan); null: no limit. */
+  student_limit: number | null;
+}
+
+export interface CollegeUsage {
+  students: number;
+  teachers: number;
+  staff: number;
+  student_limit: number | null;
+  signed_in_7_days: number;
+  signed_in_30_days: number;
+  never_signed_in: number;
+  messages_30_days: number;
+  notices_30_days: number;
+  posts_30_days: number;
+  submissions_30_days: number;
+  attendance_30_days: number;
+  files: number;
+  storage_bytes: number;
+}
+
+export function useCollegeUsage(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["platform", "usage", id],
+    queryFn: () => apiFetch<CollegeUsage>(`/api/platform/colleges/${id}/usage`),
+    enabled,
+  });
 }
 
 export function usePlatform(enabled = true) {

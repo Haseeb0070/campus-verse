@@ -172,3 +172,41 @@ def test_a_college_admin_cant_take_over_the_owner_account(client, campus, owner,
     # Platform endpoints say "forbidden" before saying whether something exists.
     assert post(client, f"{URL}/colleges/999999/pause", {"paused": True}).status_code == 403
     assert post(client, f"{URL}/requests/999999/decline", {}).status_code == 403
+
+
+def test_usage_counts_people_activity_and_storage(client, campus, owner):
+    from django.utils import timezone
+
+    User.objects.filter(pk=campus.ayesha.pk).update(last_login=timezone.now())
+    client.force_login(campus.teacher)
+    assert client.get(f"{URL}/colleges/{campus.inst.pk}/usage").status_code == 403
+    client.force_login(owner)
+    u = client.get(f"{URL}/colleges/{campus.inst.pk}/usage").json()
+    assert u["students"] == User.objects.filter(institution=campus.inst, kind="student").count()
+    assert u["signed_in_7_days"] >= 1 and u["storage_bytes"] == 0 and u["student_limit"] is None
+
+
+def test_a_student_limit_stops_new_students_only(client, campus, owner):
+    students = User.objects.filter(institution=campus.inst, kind="student", is_active=True).count()
+    client.force_login(owner)
+    r = post(client, f"{URL}/colleges/{campus.inst.pk}/limit", {"student_limit": students})
+    assert r.status_code == 200 and r.json()["student_limit"] == students
+
+    client.force_login(campus.admin)
+    full = post(client, "/api/manage/people", {"email": "one@more.edu", "first_name": "One"})
+    assert full.status_code == 422 and f"allows {students} students" in full.json()["detail"]
+    # Teachers aren't counted.
+    assert post(client, "/api/manage/people", {"email": "t@more.edu", "first_name": "T",
+                                               "kind": "teacher"}).status_code == 201
+    # Nor can a teacher be turned into a student past the limit.
+    t = User.objects.get(email="t@more.edu")
+    r = client.patch(f"/api/manage/people/{t.pk}", json.dumps(
+        {"first_name": "T", "email": "t@more.edu", "kind": "student"}),
+        content_type="application/json")
+    assert r.status_code == 422
+    # Clearing the limit lets them in again.
+    client.force_login(owner)
+    post(client, f"{URL}/colleges/{campus.inst.pk}/limit", {"student_limit": None})
+    client.force_login(campus.admin)
+    assert post(client, "/api/manage/people",
+                {"email": "one@more.edu", "first_name": "One"}).status_code == 201

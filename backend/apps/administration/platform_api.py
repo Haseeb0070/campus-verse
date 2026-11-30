@@ -39,6 +39,7 @@ class CollegeOut(Schema):
     last_seen: datetime | None
     admins: list[AdminOut]
     yours: bool
+    student_limit: int | None
 
 
 class PlatformOut(Schema):
@@ -64,6 +65,27 @@ class NewAdminIn(Schema):
     last_name: str = ""
 
 
+class LimitIn(Schema):
+    student_limit: int | None = None
+
+
+class UsageOut(Schema):
+    students: int
+    teachers: int
+    staff: int
+    student_limit: int | None
+    signed_in_7_days: int
+    signed_in_30_days: int
+    never_signed_in: int
+    messages_30_days: int
+    notices_30_days: int
+    posts_30_days: int
+    submissions_30_days: int
+    attendance_30_days: int
+    files: int
+    storage_bytes: int
+
+
 class PauseIn(Schema):
     paused: bool
     reason: str = ""
@@ -81,6 +103,7 @@ def _out(request, c: Institution) -> dict:
                     "invited": not a.has_usable_password(), "last_login": a.last_login}
                    for a in platform.admins_of(c)],
         "yours": c.pk == request.user.institution_id,
+        "student_limit": c.student_limit,
     }
 
 
@@ -298,5 +321,31 @@ def decline(request, request_id: int, payload: DeclineIn):
     def go():
         platform.decline_request(request.user, req, payload.reason)
         return _request_out(_request(request_id))
+
+    return _call(go)
+
+
+@router.get("/colleges/{college_id}/usage", response={200: UsageOut, 403: ErrorOut, 404: ErrorOut})
+def college_usage(request, college_id: int):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
+    college = _college(college_id)
+    if college is None:
+        return NOT_FOUND
+    return _call(lambda: platform.usage(request.user, college))
+
+
+@router.post("/colleges/{college_id}/limit",
+             response={200: CollegeOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
+def student_limit(request, college_id: int, payload: LimitIn):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
+    college = _college(college_id)
+    if college is None:
+        return NOT_FOUND
+
+    def go():
+        platform.set_student_limit(request.user, college, payload.student_limit)
+        return _one(request, college.pk)
 
     return _call(go)

@@ -111,6 +111,10 @@ def invite(admin, *, email: str, first_name: str, last_name: str, kind: str,
     if User.objects.filter(email__iexact=email).exists():
         raise ValidationError("Someone with that email already has an account.")
     _not_owner_email(admin, email)
+    if kind == User.Kind.STUDENT:
+        from .platform import check_student_room
+
+        check_student_room(admin.institution_id)
     first_name, last_name = first_name.strip(), last_name.strip()
     if not first_name:
         raise ValidationError("Enter a first name.")
@@ -146,6 +150,10 @@ def resend_invite(admin, person) -> None:
 def set_active(admin, person, active: bool) -> None:
     require_admin(admin)
     _guard_owner(admin, person)
+    if active and not person.is_active and person.kind == User.Kind.STUDENT:
+        from .platform import check_student_room
+
+        check_student_room(person.institution_id)
     _same_institution(admin, person)
     if person.pk == admin.pk and not active:
         raise ValidationError("You can't deactivate your own account.")
@@ -225,6 +233,10 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
         college_roll = person.college_roll
     college_roll = _clean_roll(person.institution_id, college_roll, person)
 
+    if kind == User.Kind.STUDENT and person.kind != User.Kind.STUDENT and person.is_active:
+        from .platform import check_student_room
+
+        check_student_room(person.institution_id)
     before = {"first_name": person.first_name, "last_name": person.last_name,
               "email": person.email, "kind": person.kind, "external_id": person.external_id,
               "college_roll": person.college_roll}

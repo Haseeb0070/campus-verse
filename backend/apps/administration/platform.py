@@ -326,3 +326,73 @@ def decline_request(owner, req, reason: str = "") -> None:
     transaction.on_commit(lambda: send_mail(
         subject=f"Your CampusVerse request for {req.college_name}", message=body,
         from_email=None, recipient_list=[req.contact_email], fail_silently=True))
+
+
+# Usage and limits ----------------------------------------------------------------------------
+
+
+def usage(owner, institution: Institution) -> dict:
+    """How much a college uses CampusVerse: who signs in, what they do in the last 30 days, and
+    the files it stores. For the platform owner (plans and pricing later)."""
+    from datetime import timedelta
+
+    from django.db.models import Sum
+
+    from apps.assignments.models import Submission
+    from apps.attendance.models import AttendanceSession
+    from apps.chat.models import Message
+    from apps.core.models import StoredFile
+    from apps.feed.models import Post
+    from apps.notices.models import Notice
+
+    require_owner(owner)
+    now = timezone.now()
+    week, month = now - timedelta(days=7), now - timedelta(days=30)
+    people = User.objects.filter(institution=institution, is_active=True)
+    recent = {"institution": institution, "created_at__gte": month}
+    return {
+        "students": people.filter(kind=User.Kind.STUDENT).count(),
+        "teachers": people.filter(kind=User.Kind.TEACHER).count(),
+        "staff": people.filter(kind=User.Kind.STAFF).count(),
+        "student_limit": institution.student_limit,
+        "signed_in_7_days": people.filter(last_login__gte=week).count(),
+        "signed_in_30_days": people.filter(last_login__gte=month).count(),
+        "never_signed_in": people.filter(last_login__isnull=True).count(),
+        "messages_30_days": Message.objects.filter(**recent, deleted_at__isnull=True).count(),
+        "notices_30_days": Notice.objects.filter(**recent).count(),
+        "posts_30_days": Post.objects.filter(**recent).count(),
+        "submissions_30_days": Submission.objects.filter(**recent).count(),
+        "attendance_30_days": AttendanceSession.objects.filter(**recent).count(),
+        "files": StoredFile.objects.filter(institution=institution).count(),
+        "storage_bytes": StoredFile.objects.filter(institution=institution)
+        .aggregate(n=Sum("size"))["n"] or 0,
+    }
+
+
+def check_student_room(institution_id: int, adding: int = 1) -> None:
+    """Refuses more students than the college's limit allows (a plan set by the platform owner).
+    Counts active students; nobody already in is affected."""
+    limit = Institution.objects.filter(pk=institution_id).values_list("student_limit",
+                                                                      flat=True).first()
+    if limit is None:
+        return
+    have = User.objects.filter(institution_id=institution_id, kind=User.Kind.STUDENT,
+                               is_active=True).count()
+    if have + adding > limit:
+        room = max(0, limit - have)
+        raise ValidationError(
+            f"Your college's plan allows {limit} students and {have} are in "
+            f"({room} more can be added). Ask CampusVerse to raise the limit.")
+
+
+@transaction.atomic
+def set_student_limit(owner, institution: Institution, limit: int | None) -> Institution:
+    require_owner(owner)
+    if limit is not None and not 0 < limit <= 1_000_000:
+        raise ValidationError("Enter a limit of at least 1, or leave it empty for none.")
+    if institution.student_limit != limit:
+        audit.record(actor=owner, action="platform.student_limit", target=institution,
+                     changes={"student_limit": [institution.student_limit, limit]})
+        institution.student_limit = limit
+        institution.save(update_fields=["student_limit", "updated_at"])
+    return institution

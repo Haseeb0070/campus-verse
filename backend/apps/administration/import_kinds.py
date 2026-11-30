@@ -90,7 +90,28 @@ def build_people(institution_id: int, term, rows: list[dict]) -> dict:
         row["changes"] = {k: [getattr(match, k), v] for k, v in wanted.items()
                           if getattr(match, k) != v}
         row["status"] = "update" if row["changes"] else "unchanged"
+    _mark_over_limit(institution_id, plan)
     return finish_plan(plan, [])  # people missing from a file are never deactivated by import
+
+
+def _mark_over_limit(institution_id: int, plan: list[dict]) -> None:
+    """New students beyond the college's student limit become errors (shown before applying)."""
+    from apps.academic.models import Institution
+
+    limit = Institution.objects.filter(pk=institution_id).values_list("student_limit",
+                                                                      flat=True).first()
+    if limit is None:
+        return
+    room = limit - User.objects.filter(institution_id=institution_id, kind="student",
+                                       is_active=True).count()
+    for row in plan:
+        if row["status"] == "new" and row["kind"] == "student":
+            if room > 0:
+                room -= 1
+            else:
+                row["status"] = "error"
+                row["message"] = (f"Over your plan's limit of {limit} students. Ask CampusVerse "
+                                  "to raise it.")
 
 
 def people_signature(plan: dict) -> list:
