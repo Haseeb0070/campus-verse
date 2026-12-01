@@ -1,15 +1,15 @@
 import { router, type Href } from "expo-router";
 import { View } from "react-native";
-import { Icon, type IconName } from "@/components/Icon";
-import { Tile, type TileTone } from "@/components/Tile";
+import { type IconName } from "@/components/Icon";
 import { HeaderActions, Screen } from "@/components/Screen";
-import { tourTapped, useTour, useTourTarget } from "@/components/Tour";
 import { Stagger } from "@/components/Stagger";
-import { Card, Divider, Press, T } from "@/components/ui";
+import type { TileTone } from "@/components/Tile";
+import { TileGrid } from "@/components/TileGrid";
+import { useTour } from "@/components/Tour";
+import { T } from "@/components/ui";
 import { useModerationSummary } from "@/lib/feed";
 import { useMe } from "@/lib/queries";
 import { useRepRequests, useRepsMine } from "@/lib/reps";
-import { useTheme } from "@/theme";
 
 type Item = { icon: IconName; label: string; detail: string; href: Href; badge?: number; onPress?: () => void };
 
@@ -67,64 +67,33 @@ export default function More() {
     ["You", "you", you],
   ];
 
-  let index = 0;
   return (
     <Screen title="More" actions={<HeaderActions profile />} verse={false}>
-      <View style={{ paddingHorizontal: 16, gap: 22, paddingBottom: 24 }}>
+      <View style={{ paddingHorizontal: 16, gap: 24, paddingBottom: 24 }}>
         {groups
           .filter(([, , items]) => items.length > 0)
-          .map(([title, tone, items]) => (
-            <View key={title} style={{ gap: 8 }}>
-              <T variant="eyebrow" tone="ink2" style={{ paddingHorizontal: 4, textTransform: "uppercase" }}>
-                {title}
-              </T>
-              <Card padded={false}>
-                {items.map((item, i) => (
-                  <Stagger key={item.label} index={index++}>
-                    {i > 0 ? <Divider inset={58} /> : null}
-                    <Row item={item} tone={tone} />
-                  </Stagger>
-                ))}
-              </Card>
-            </View>
+          .map(([title, tone, items], g) => (
+            <Stagger key={title} index={g}>
+              <View style={{ gap: 10 }}>
+                <T variant="eyebrow" tone="ink2" style={{ paddingHorizontal: 4, textTransform: "uppercase" }}>
+                  {title}
+                </T>
+                <TileGrid
+                  tone={tone}
+                  items={items.map((item) => ({
+                    key: item.label,
+                    icon: item.icon,
+                    label: item.label,
+                    detail: item.detail,
+                    badge: item.badge,
+                    tourKey: `more:${String(item.href)}`,
+                    onPress: () => (item.onPress ? item.onPress() : router.push(item.href)),
+                  }))}
+                />
+              </View>
+            </Stagger>
           ))}
       </View>
     </Screen>
-  );
-}
-
-function Row({ item, tone }: { item: Item; tone: TileTone }) {
-  const p = useTheme();
-  const spot = useTourTarget(`more:${String(item.href)}`);
-  return (
-    <View ref={spot} collapsable={false}>
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={item.badge ? `${item.label}, ${item.badge} waiting` : item.label}
-      scaleTo={0.99}
-      onPress={() => {
-        tourTapped(`more:${String(item.href)}`);
-        if (item.onPress) item.onPress();
-        else router.push(item.href);
-      }}
-      style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, paddingHorizontal: 14, minHeight: 60 }}
-    >
-      <Tile icon={item.icon} tone={tone} />
-      <View style={{ flex: 1 }}>
-        <T variant="bodyStrong">{item.label}</T>
-        <T variant="callout" tone="ink2" numberOfLines={1}>
-          {item.detail}
-        </T>
-      </View>
-      {item.badge ? (
-        <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: p.accent, alignItems: "center", justifyContent: "center" }}>
-          <T variant="caption" style={{ color: p.onAccent }}>
-            {item.badge}
-          </T>
-        </View>
-      ) : null}
-      <Icon name="chevron" size={18} color={p.ink3} />
-    </Press>
-    </View>
   );
 }

@@ -13,7 +13,9 @@ import {
   SheetBody,
   SmallAction,
 } from "@/components/manage-academic";
+import type { IconName } from "@/components/Icon";
 import { StackHeader } from "@/components/StackHeader";
+import { TileGrid } from "@/components/TileGrid";
 import { Button, Chip, Divider, Empty, Failed, Field, Pill, Segmented, Skeleton, T } from "@/components/ui";
 import { ApiError, errorDetail } from "@/lib/api";
 import {
@@ -111,12 +113,7 @@ export default function AcademicScreen() {
             ) : tab === "courses" ? (
               <CoursesPanel s={s} />
             ) : (
-              <>
-                <DepartmentsPanel s={s} />
-                {s.is_admin ? <TermsPanel s={s} /> : null}
-                {s.is_admin ? <RollNumbersPanel /> : null}
-                {s.is_admin ? <AttendancePanel /> : null}
-              </>
+              <SetupPicker s={s} />
             )}
           </>
         )}
@@ -395,6 +392,65 @@ function CourseForm({ s, course, onDone }: { s: Structure; course?: CourseRow; o
   );
 }
 
+// Setup ------------------------------------------------------------------------------------------
+
+type SetupPart = "departments" | "terms" | "rolls" | "attendance";
+
+/** Setup as a grid of its parts, each with where it stands, and only the chosen one open below:
+ *  four panels stacked one under another made a long, crowded page on a phone. */
+function SetupPicker({ s }: { s: Structure }) {
+  const institution = useMe().data?.institution;
+  const [part, setPart] = useState<SetupPart>("departments");
+  const current = s.terms.find((t) => t.is_current);
+  const parts: { key: SetupPart; icon: IconName; label: string; detail: string }[] = [
+    {
+      key: "departments",
+      icon: "arch",
+      label: "Departments",
+      detail: `${plural(s.departments.length, "department")} · ${plural(s.programs.length, "program")}`,
+    },
+    ...(s.is_admin
+      ? [
+          { key: "terms" as const, icon: "calendarDots" as const, label: "Terms", detail: current ? `${current.name} is current` : "No current term" },
+          {
+            key: "rolls" as const,
+            icon: "clipboard" as const,
+            label: "Roll numbers",
+            detail: institution?.roll_numbers === "one" ? "One number" : "University + class",
+          },
+          {
+            key: "attendance" as const,
+            icon: "checklist" as const,
+            label: "Attendance",
+            detail: institution?.attendance_enabled
+              ? institution.attendance_visible_to_students
+                ? "On · students see it"
+                : "On"
+              : "Off",
+          },
+        ]
+      : []),
+  ];
+  const shown = parts.some((x) => x.key === part) ? part : "departments";
+  return (
+    <View style={{ gap: 14 }}>
+      <TileGrid
+        tone="admin"
+        items={parts.map((x) => ({ key: x.key, icon: x.icon, label: x.label, detail: x.detail, selected: x.key === shown, onPress: () => setPart(x.key) }))}
+      />
+      {shown === "departments" ? (
+        <DepartmentsPanel s={s} />
+      ) : shown === "terms" ? (
+        <TermsPanel s={s} />
+      ) : shown === "rolls" ? (
+        <RollNumbersPanel />
+      ) : (
+        <AttendancePanel />
+      )}
+    </View>
+  );
+}
+
 // Departments and programs --------------------------------------------------------------------
 
 function DepartmentsPanel({ s }: { s: Structure }) {
@@ -402,8 +458,8 @@ function DepartmentsPanel({ s }: { s: Structure }) {
   return (
     <Panel title="Departments and programs">
       <View style={{ flexDirection: "row", gap: 8 }}>
-        {s.is_admin ? <Button label="Add department" variant="secondary" style={{ flex: 1 }} onPress={() => setAdding("dept")} /> : null}
-        <Button label="Add program" variant="secondary" style={{ flex: 1 }} onPress={() => setAdding("program")} />
+        {s.is_admin ? <Button label="Department" icon="plus" variant="secondary" style={{ flex: 1 }} onPress={() => setAdding("dept")} /> : null}
+        <Button label="Program" icon="plus" variant="secondary" style={{ flex: 1 }} onPress={() => setAdding("program")} />
       </View>
       {s.departments.map((d, i) => (
         <View key={d.id} style={{ gap: 2 }}>
@@ -496,8 +552,10 @@ function TermsPanel({ s }: { s: Structure }) {
 
   return (
     <Panel title="Terms">
-      {current ? <Button label="Start next semester" onPress={() => setRolling(true)} /> : null}
-      <Button label="Add term" icon="plus" variant="secondary" onPress={() => setAdding(true)} />
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {current ? <Button label="Next semester" onPress={() => setRolling(true)} style={{ flex: 1 }} /> : null}
+        <Button label="Add term" icon="plus" variant="secondary" onPress={() => setAdding(true)} style={{ flex: 1 }} />
+      </View>
       <FormError text={error} />
       {s.terms.length === 0 ? (
         <T variant="body" tone="ink2">

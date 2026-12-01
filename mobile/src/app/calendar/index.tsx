@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { ScrollView, SectionList, View } from "react-native";
+import { ScrollView, SectionList, Text, View } from "react-native";
 import { eventDay, EventRow } from "@/components/events";
 import { StackHeader } from "@/components/StackHeader";
 import { Icon } from "@/components/Icon";
@@ -17,7 +17,7 @@ import {
 import { addDays, formatDay, formatTime, todayIn } from "@/lib/format";
 import { useAssignments, useMe } from "@/lib/queries";
 import type { Assignment } from "@/lib/types";
-import { useTheme } from "@/theme";
+import { font, useTheme } from "@/theme";
 
 type Filter = "all" | "mine" | EventCategory;
 const FILTERS: { key: Filter; label: string }[] = [
@@ -147,24 +147,24 @@ export default function Calendar() {
   );
 }
 
-/** A day with no classes (exams, a holiday), set by the college or a department. */
+/** A day with no classes (exams, a holiday), set by the college or a department: a slim tinted
+ *  strip under the date rather than a full card, since it often repeats day after day (a week of
+ *  exams) and the exams themselves are what that day's cards are for. */
 function DayOffRow({ d }: { d: CalendarDayOff }) {
   const p = useTheme();
   return (
-    <View accessible accessibilityLabel={`No classes: ${d.reason}, ${d.applies_to}`}>
-    <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: p.warnBg, alignItems: "center", justifyContent: "center" }}>
-        <Icon name="calendar" size={20} color={p.warnInk} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <T variant="bodyStrong" numberOfLines={2}>
-          No classes: {d.reason}
-        </T>
-        <T variant="callout" tone="ink3">
-          All day · {d.applies_to}
-        </T>
-      </View>
-    </Card>
+    <View
+      accessible
+      accessibilityLabel={`No classes: ${d.reason}, ${d.applies_to}`}
+      style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: p.warnBg, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 12 }}
+    >
+      <Icon name="calendarDots" size={16} color={p.warnInk} weight="fill" />
+      <Text numberOfLines={1} style={{ flex: 1, fontFamily: font.semibold, fontSize: 13, color: p.warnInk }}>
+        No classes · {d.reason}
+      </Text>
+      <Text numberOfLines={1} style={{ fontFamily: font.medium, fontSize: 12, color: p.warnInk, opacity: 0.8, maxWidth: "40%" }}>
+        {d.applies_to}
+      </Text>
     </View>
   );
 }
