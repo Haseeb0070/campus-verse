@@ -699,14 +699,20 @@ body {
   100% { opacity: 0; transform: scale(1.12); }
 }
 
+/* The same curve and length as the sidebar's own highlight (.nav-pill), so the two glide together. */
 .tour-spot {
   transition:
-    transform 520ms cubic-bezier(0.32, 0.72, 0, 1),
-    width 520ms cubic-bezier(0.32, 0.72, 0, 1),
-    height 520ms cubic-bezier(0.32, 0.72, 0, 1),
-    border-radius 520ms cubic-bezier(0.32, 0.72, 0, 1),
-    box-shadow 320ms ease-out,
-    opacity 220ms ease-out;
+    transform 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    width 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    height 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 240ms ease-out;
+  will-change: transform, opacity;
+  animation: cv-tour-dim 320ms ease-out backwards;
+}
+
+.tour-dim {
+  background: rgb(8 16 32 / 0.6);
+  transition: opacity 240ms ease-out;
   animation: cv-tour-dim 320ms ease-out backwards;
 }
 
@@ -716,8 +722,9 @@ body {
 
 .tour-card {
   transition:
-    transform 520ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 380ms cubic-bezier(0.16, 1, 0.3, 1),
     opacity 220ms ease-out;
+  will-change: transform, opacity;
   animation: cv-tour-card 420ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards;
 }
 
@@ -727,6 +734,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .tour-spot,
+  .tour-dim,
   .tour-card {
     transition: opacity 150ms ease-out;
   }

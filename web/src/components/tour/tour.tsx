@@ -106,6 +106,9 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
   const Guide = useGuide(name, colours);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<Box | null>(null);
+  // Where the spotlight last was: on a step with nothing to point at it stays there and fades,
+  // rather than shrinking to a dot and growing back.
+  const [spot, setSpot] = useState<Box | null>(null);
   const [viaMore, setViaMore] = useState(false);
   const [view, setView] = useState({ w: 0, h: 0 });
   const [cardH, setCardH] = useState(200);
@@ -131,8 +134,10 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
     if (step.go && pathname !== step.go) router.push(step.go);
   }, [step, pathname, router]);
 
-  // Follow the target as the page loads, scrolls and resizes. While the next page is still
-  // loading, the spotlight waits where it was instead of collapsing and coming back.
+  // Follow the target as the page loads, scrolls and resizes. While the step's page is still
+  // loading, everything waits where it was: moving while the new page renders made the glide
+  // stutter, and the sidebar's own highlight then arrived after the spotlight. Starting once the
+  // page is there, the two travel together.
   useLayoutEffect(() => {
     let frame = 0;
     let tries = 0;
@@ -143,9 +148,12 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
       if (!r && !old) return;
       rectRef.current = r;
       setRect(r);
+      if (r) setSpot(r);
     };
     const measure = () => {
       setView((v) => (v.w === window.innerWidth && v.h === window.innerHeight ? v : { w: window.innerWidth, h: window.innerHeight }));
+      // (Not past about 0.7 s, though: on a slow connection it moves without waiting.)
+      if (step.go && window.location.pathname !== step.go && tries < 7) return;
       const found = find(step.target);
       setViaMore(found.viaMore);
       if (found.el) {
@@ -183,6 +191,12 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
   }, [step, pathname]);
 
   // The card's real height, so it sits exactly above a low target and never runs off screen.
+  // Read before the new step is painted, so the card heads straight for its place instead of
+  // setting off for one and turning towards another a frame later; the observer catches later
+  // changes (fonts arriving, the window narrowing).
+  useLayoutEffect(() => {
+    if (bubble.current) setCardH(bubble.current.offsetHeight);
+  }, [i, viaMore, view.w]);
   useLayoutEffect(() => {
     const el = bubble.current;
     if (!el) return;
@@ -236,10 +250,7 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
   }
   x = Math.round(x);
   y = Math.round(y);
-  // With nothing to point at, the spotlight closes to a point behind the card: all dim.
-  const spot = hole ?? { x: Math.round(x + width / 2), y: Math.round(y + cardH / 2), w: 0, h: 0 };
   const text = viaMore ? `${step.text} On a phone it's under More.` : step.text;
-  const ring = hole ? "var(--cv-accent)" : "transparent";
 
   return (
     <div aria-live="polite">
@@ -255,20 +266,28 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
         <div className="fixed inset-0 z-[60]" />
       )}
 
-      {/* The spotlight: one shape whose shadow is the dim, so it glides without seams. */}
-      <div aria-hidden="true" className="tour-spot pointer-events-none fixed left-0 top-0 z-[60]"
-        style={{
-          width: spot.w,
-          height: spot.h,
-          transform: `translate3d(${spot.x}px, ${spot.y}px, 0)`,
-          borderRadius: hole ? 14 : 999,
-          boxShadow: `0 0 0 2px ${ring}, 0 0 0 7px color-mix(in srgb, ${ring} 22%, transparent), 0 0 0 200vmax rgb(8 16 32 / 0.6)`,
-          opacity: closing ? 0 : 1,
-        }}>
-        {step.tryIt && hole && !closing && (
-          <div key={i} className="tour-pulse absolute inset-0 rounded-[14px] ring-2 ring-accent" />
-        )}
-      </div>
+      {/* With nothing to point at, a plain dim over everything; the spotlight fades out under it
+          where it was, and fades back in when there's something to show again. */}
+      <div aria-hidden="true" className="tour-dim pointer-events-none fixed inset-0 z-[60]"
+        style={{ opacity: hole || closing ? 0 : 1 }} />
+
+      {/* The spotlight: one shape whose shadow is the dim, so it glides without seams. Between
+          targets of the same size only its position changes, which the browser animates off the
+          main thread: a busy page can't make it stutter. */}
+      {spot && (
+        <div aria-hidden="true" className="tour-spot pointer-events-none fixed left-0 top-0 z-[60] rounded-[14px]"
+          style={{
+            width: spot.w,
+            height: spot.h,
+            transform: `translate3d(${spot.x}px, ${spot.y}px, 0)`,
+            boxShadow: "0 0 0 2px var(--cv-accent), 0 0 0 7px color-mix(in srgb, var(--cv-accent) 22%, transparent), 0 0 0 200vmax rgb(8 16 32 / 0.6)",
+            opacity: hole && !closing ? 1 : 0,
+          }}>
+          {step.tryIt && hole && !closing && (
+            <div key={i} className="tour-pulse absolute inset-0 rounded-[14px] ring-2 ring-accent" />
+          )}
+        </div>
+      )}
 
       <div ref={bubble} role="dialog" aria-modal="false" aria-labelledby="tour-title" tabIndex={-1}
         className="tour-card glass-thick fixed left-0 top-0 z-[61] flex flex-col gap-3 rounded-card p-4 shadow-xl outline-none"
