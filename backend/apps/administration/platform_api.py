@@ -19,6 +19,7 @@ class AdminOut(Schema):
     name: str
     email: str
     invited: bool
+    active: bool = True
     last_login: datetime | None
 
 
@@ -103,7 +104,8 @@ def _out(request, c: Institution) -> dict:
         "students": getattr(c, "students", 0), "teachers": getattr(c, "teachers", 0),
         "people": getattr(c, "people", 0), "last_seen": getattr(c, "last_seen", None),
         "admins": [{"id": a.pk, "name": a.get_full_name() or a.email, "email": a.email,
-                    "invited": not a.has_usable_password(), "last_login": a.last_login}
+                    "invited": not a.has_usable_password(), "active": a.is_active,
+                    "last_login": a.last_login}
                    for a in platform.admins_of(c)],
         "yours": c.pk == request.user.institution_id,
         "student_limit": c.student_limit,
@@ -352,6 +354,27 @@ def student_limit(request, college_id: int, payload: LimitIn):
 
     def go():
         platform.set_student_limit(request.user, college, payload.student_limit)
+        return _one(request, college.pk)
+
+    return _call(go)
+
+
+class HelpAdminIn(Schema):
+    # "resend": a new set-your-password email; "reactivate": a deactivated admin can sign in.
+    action: str
+
+
+@router.post("/colleges/{college_id}/admins/{user_id}",
+             response={200: CollegeOut, 403: ErrorOut, 404: ErrorOut, 422: ErrorOut})
+def help_admin(request, college_id: int, user_id: int, payload: HelpAdminIn):
+    if not is_platform_owner(request.user):
+        return FORBIDDEN
+    college = _college(college_id)
+    if college is None:
+        return NOT_FOUND
+
+    def go():
+        platform.help_admin(request.user, college, user_id, payload.action)
         return _one(request, college.pk)
 
     return _call(go)

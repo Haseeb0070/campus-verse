@@ -147,11 +147,19 @@ def test_deadline_reminder_only_for_students_who_havent_submitted(campus, run_co
     assert K.ASSIGNMENT_DUE_SOON not in [k for k, _ in inbox(campus.hamza)]
 
 
-def test_released_grades_are_announced(campus, run_commits):
+def test_released_marks_are_told_to_each_student_who_has_one(campus, run_commits):
+    from decimal import Decimal
+
     a = make_assignment(campus)
+    assignments.record_grade(campus.teacher, a, campus.ayesha, points=Decimal(8))
     with run_commits():
         assignments.release_grades(campus.teacher, a)
-    assert (K.GRADES_RELEASED, "Grades are out for Lab 3") in inbox(campus.ayesha)
+    assert (K.GRADES_RELEASED, "Your mark for Lab 3 is in") in inbox(campus.ayesha)
+    # Changed after release: told again.
+    with run_commits():
+        assignments.record_grade(campus.teacher, a, campus.ayesha, points=Decimal(9))
+    marks = [t for k, t in inbox(campus.ayesha) if k == K.GRADES_RELEASED]
+    assert marks == ["Your mark for Lab 3 is in", "Your mark for Lab 3 is in"]
 
 
 def test_failed_live_delivery_keeps_the_notification(campus, monkeypatch, run_commits):

@@ -41,6 +41,7 @@ def carry_students(admin, from_term: AcademicTerm, to_term: AcademicTerm) -> int
         SectionEnrollment.objects.filter(
             section__offering__term=from_term,
             status__in=[SectionEnrollment.Status.ACTIVE, SectionEnrollment.Status.COMPLETED],
+            student__is_active=True,
         )
         .values_list("section__code", "student_id")
     )
@@ -98,7 +99,8 @@ def start_semester(admin, from_term: AcademicTerm, *, name: str, code: str, star
                 )
                 result.sections_copied += 1
                 if copy_teachers:
-                    for t in TeacherAssignment.objects.filter(section=section):
+                    for t in TeacherAssignment.objects.filter(section=section,
+                                                              teacher__is_active=True):
                         TeacherAssignment.objects.create(
                             institution_id=t.institution_id, section=new_section,
                             teacher_id=t.teacher_id, role=t.role,

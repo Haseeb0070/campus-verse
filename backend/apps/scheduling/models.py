@@ -95,6 +95,9 @@ class ScheduleChange(InstitutionScopedModel):
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # The notice that told the class, withdrawn when the change is undone or replaced.
+    notice = models.ForeignKey("notices.Notice", null=True, blank=True,
+                               on_delete=models.SET_NULL, related_name="+")
     history = HistoricalRecords()
 
     class Meta:

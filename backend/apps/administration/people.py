@@ -1,6 +1,8 @@
 """People management for institution admins: invites, (de)activation and scoped roles.
 Every change is audit-logged (SRS 9.5)."""
 
+from datetime import date
+
 from allauth.account.forms import default_token_generator
 from allauth.account.models import EmailAddress
 from allauth.account.utils import user_pk_to_url_str
@@ -51,6 +53,45 @@ def send_invite(user, invited_by) -> None:
         from_email=None,
         recipient_list=[user.email],
     )
+
+
+def kind_changed(actor, person, old: str, new: str) -> None:
+    """Someone stops being a teacher, or a student: what came with the old kind goes. A former
+    teacher loses their subjects (so they can't mark attendance or grade); a former student
+    leaves their sections and subjects (history kept) and their CR/GR role."""
+    from apps.academic.models import CohortMember
+    from apps.classreps.models import ClassRep
+    from apps.core.audience import invalidate_contexts
+    from apps.enrollment.models import SectionEnrollment, TeacherAssignment
+
+    if old == new:
+        return
+    changes = {}
+    if new == User.Kind.STUDENT:
+        n, _ = TeacherAssignment.objects.filter(teacher=person).delete()
+        changes["subjects_taught_removed"] = n
+    if old == User.Kind.STUDENT:
+        changes["subjects_left"] = SectionEnrollment.objects.filter(
+            student=person, status=SectionEnrollment.Status.ACTIVE,
+        ).update(status=SectionEnrollment.Status.DROPPED)
+        CohortMember.objects.filter(student=person, status=CohortMember.Status.ACTIVE).update(
+            status=CohortMember.Status.LEFT)
+        ClassRep.objects.filter(student=person).delete()
+    invalidate_contexts([person.pk])
+    audit.record(actor=actor, action="person.kind_changed", target=person,
+                 changes={"kind": [old, new], **changes})
+
+
+def _last_admin_guard(person) -> None:
+    """A college always keeps at least one active admin (locks the admins' rows, so two admins
+    removing each other at the same moment can't both succeed)."""
+    admins = list(RoleAssignment.objects.select_for_update().filter(
+        institution_id=person.institution_id, role=RoleAssignment.Role.INSTITUTION_ADMIN,
+        user__is_active=True,
+    ).values_list("user_id", flat=True))
+    if person.pk in admins and len(set(admins) - {person.pk}) == 0:
+        raise ValidationError("Every college needs at least one active admin. Make someone else "
+                              "an admin first.")
 
 
 def _guard_owner(admin, person) -> None:
@@ -184,12 +225,24 @@ def set_active(admin, person, active: bool) -> None:
     _same_institution(admin, person)
     if person.pk == admin.pk and not active:
         raise ValidationError("You can't deactivate your own account.")
+    if not active:
+        _last_admin_guard(person)
     if person.is_active != active:
         person.is_active = active
         person.save(update_fields=["is_active"])
         # Ends their sessions on the next request: Django rejects inactive users.
         audit.record(actor=admin, action="person.activated" if active else "person.deactivated",
                      target=person)
+        if not active:
+            from apps.classreps.models import ClassRep
+            from apps.core.audience import invalidate_contexts
+
+            # A CR/GR who leaves gives up the role, so the class can choose another.
+            ClassRep.objects.filter(student=person, term__ends_on__gte=date.today()).delete()
+            invalidate_contexts([person.pk])
+        else:
+            # Back with a roll number someone else took meanwhile? Refuse: rolls stay unique.
+            _clean_roll(person.institution_id, person.college_roll, person)
 
 
 @transaction.atomic
@@ -228,6 +281,8 @@ def revoke_role(admin, assignment: RoleAssignment) -> None:
         and assignment.role == RoleAssignment.Role.INSTITUTION_ADMIN
     ):
         raise ValidationError("You can't remove your own admin role. Ask another admin.")
+    if assignment.role == RoleAssignment.Role.INSTITUTION_ADMIN:
+        _last_admin_guard(assignment.user)
     audit.record(actor=admin, action="role.revoked", target=assignment.user,
                  changes={"role": assignment.role, "department": assignment.department_id})
     assignment.delete()
@@ -275,6 +330,8 @@ def update_person(admin, person, *, first_name: str, last_name: str, email: str,
     for k, v in after.items():
         setattr(person, k, v)
     person.save(update_fields=list(after))
+    if "kind" in changed:
+        kind_changed(admin, person, changed["kind"][0], changed["kind"][1])
     if "email" in changed:
         # Sign-in uses the new address from now on; the admin vouches for it.
         EmailAddress.objects.filter(user=person).delete()

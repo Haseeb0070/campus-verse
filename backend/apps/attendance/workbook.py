@@ -38,7 +38,15 @@ BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 
 def _when(session) -> str:
     if session.meeting_id and session.meeting:
-        return f"{session.meeting.starts_at:%H:%M}–{session.meeting.ends_at:%H:%M}"
+        from apps.scheduling.models import ScheduleChange
+
+        m = session.meeting
+        moved = ScheduleChange.objects.filter(meeting=m, new_date=session.date,
+                                              status=ScheduleChange.Status.MOVED).first()
+        if moved is not None:
+            return (f"{(moved.new_starts_at or m.starts_at):%H:%M}–"
+                    f"{(moved.new_ends_at or m.ends_at):%H:%M}")
+        return f"{m.starts_at:%H:%M}–{m.ends_at:%H:%M}"
     return "Extra class"
 
 

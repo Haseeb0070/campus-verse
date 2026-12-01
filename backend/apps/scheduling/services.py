@@ -177,8 +177,13 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
         )
         occ.moved_from = change.date
         occ.change_id = change.pk
+        off = next((d for d in days_off if d.institution_id == meeting.institution_id
+                    and d.covers(change.new_date, meeting.section.cohort_id,
+                                 meeting.section.offering.course.department_id)), None)
         away = teacher_leave.covering(leaves, change.new_date, occ.teacher_ids)
-        if away is not None:
+        if off is not None:
+            occ.status, occ.note, occ.day_off = "cancelled", f"No classes: {off.reason}", True
+        elif away is not None:
             occ.status, occ.note, occ.on_leave = "cancelled", teacher_leave.note(away), True
         result.append(occ)
 
@@ -308,6 +313,20 @@ def change_class(
     already decided the person may (a CR/GR's request, apps.classreps)."""
     if check and not can_target(user, AudienceScope.SECTION, meeting.section_id):
         raise PermissionDenied("You can only change classes you teach.")
+    new_date, new_starts_at, new_ends_at, new_room = validate_change(
+        meeting, day, status, new_date=new_date, new_starts_at=new_starts_at,
+        new_ends_at=new_ends_at, new_room=new_room)
+    return _save_change(user, meeting=meeting, day=day, status=status, new_date=new_date,
+                        new_starts_at=new_starts_at, new_ends_at=new_ends_at, new_room=new_room,
+                        note=note, notify=notify)
+
+
+def validate_change(meeting: ClassMeeting, day: date, status: str, *, new_date=None,
+                    new_starts_at=None, new_ends_at=None, new_room=None):
+    """Whether this change to one occurrence can be made: the class meets that day, the day
+    isn't off, the new slot is in the term, free and not one the class already has. Returns the
+    cleaned (new_date, new_starts_at, new_ends_at, new_room); raises ValidationError or
+    ScheduleConflict."""
     term = meeting.section.offering.term
     if day.weekday() != meeting.weekday or not term.starts_on <= day <= term.ends_on:
         raise ValidationError("This class doesn't meet on that date.")
@@ -342,6 +361,11 @@ def change_class(
             raise ValidationError("The class has to end after it starts.")
         if new_date == day and starts == meeting.starts_at:
             raise ValidationError("Pick a different date or time.")
+        # Not onto a time the class already has (its own weekly slot on another week).
+        if (new_date != day and new_date.weekday() == meeting.weekday
+                and starts < meeting.ends_at and meeting.starts_at < ends):
+            raise ValidationError(f"The class already meets on {new_date:%a %d %b} at "
+                                  f"{meeting.starts_at:%H:%M}.")
         off = day_off_for(meeting, new_date)
         if off is not None:
             raise ValidationError(f"There are no classes on {new_date:%a %d %b} ({off.reason}).")
@@ -352,7 +376,16 @@ def change_class(
             raise ScheduleConflict(clashes)
     else:
         raise ValidationError("Unknown change.")
+    return new_date, new_starts_at, new_ends_at, new_room
 
+
+def _save_change(user, *, meeting, day, status, new_date, new_starts_at, new_ends_at, new_room,
+                 note, notify) -> ScheduleChange:
+    # A new change replaces the old one: its notice (now wrong) goes.
+    earlier = ScheduleChange.objects.filter(meeting=meeting, date=day).select_related("notice")
+    for old in earlier:
+        if old.notice_id:
+            old.notice.delete()
     change, _ = ScheduleChange.objects.update_or_create(
         meeting=meeting,
         date=day,
@@ -378,12 +411,13 @@ def change_class(
         from apps.notices.services import publish_notice
 
         title, body = change_text(meeting, change)
-        publish_notice(
+        change.notice = publish_notice(
             author=user,
             notice=Notice(title=title, body=body, priority=Notice.Priority.IMPORTANT),
             targets=[(AudienceScope.SECTION.value, meeting.section_id)],
             notify=False,  # the class-change notification below already tells everyone
         )
+        change.save(update_fields=["notice"])
     from apps.notifications.tasks import after_commit
 
     after_commit("class_change", change.pk)
@@ -392,15 +426,45 @@ def change_class(
 
 @transaction.atomic
 def undo_change(user, change: ScheduleChange) -> None:
+    """Puts the class back as on the timetable: the class is told, and the notice about the
+    change is withdrawn."""
+    from apps.notifications.models import Notification
+    from apps.notifications.services import _students, notify
+
     if not can_target(user, AudienceScope.SECTION, change.meeting.section_id):
         raise PermissionDenied("You can only change classes you teach.")
+    meeting = change.meeting
     audit.record(
         actor=user,
         action="schedule.change_undone",
         target=change,
         changes={"meeting": change.meeting_id, "date": change.date.isoformat()},
     )
+    if change.notice_id:
+        change.notice.delete()
+    course = meeting.section.offering.course
+    teachers = set(TeacherAssignment.objects.filter(section_id=meeting.section_id)
+                   .values_list("teacher_id", flat=True))
+    room = f" in {meeting.room.code}" if meeting.room_id else ""
+    key = f"change-undone:{change.pk}:{timezone.now():%Y%m%d%H%M%S}"
+    when = f"{change.date:%a %d %b}"
     change.delete()
+    transaction.on_commit(lambda: notify(
+        _students(meeting.section_id) | teachers, kind=Notification.Kind.CLASS_CHANGED,
+        institution_id=meeting.institution_id, title=f"{course.title} on {when} is back on",
+        body=f"As on the timetable: {meeting.starts_at:%H:%M}{room}.", link="/timetable",
+        actor_id=user.pk, dedupe_key=key))
+
+
+def occurrence_on(meeting: ClassMeeting, day: date) -> "Occurrence | None":
+    """This class's occurrence actually running that day (its weekly one, or one moved there),
+    with any change, day off or leave applied; None if it doesn't run that day."""
+    tz = ZoneInfo(meeting.institution.timezone)
+    found = [o for o in expand(load_meetings(ClassMeeting.objects.filter(pk=meeting.pk)),
+                               day, day, tz)
+             if o.meeting_id == meeting.pk and o.date == day]
+    happening = [o for o in found if o.is_happening]
+    return happening[0] if happening else (found[0] if found else None)
 
 
 #: How late a teacher can say they'll be.
@@ -419,10 +483,14 @@ def mark_late(user, *, meeting: ClassMeeting, day: date, minutes: int, note: str
     if not can_target(user, AudienceScope.SECTION, meeting.section_id):
         raise PermissionDenied("Only the class's teachers can say they're running late.")
     tz = ZoneInfo(meeting.institution.timezone)
-    start = datetime.combine(day, meeting.starts_at, tzinfo=tz)
-    end = datetime.combine(day, meeting.ends_at, tzinfo=tz)
+    occ = occurrence_on(meeting, day)
+    if occ is None:
+        raise ValidationError("This class doesn't meet on that date.")
+    if not occ.is_happening:
+        raise ValidationError(f"This class isn't on that day ({occ.note or 'cancelled'}).")
+    start, end = occ.starts_at, occ.ends_at
     now = datetime.now(tz)
-    if day.weekday() != meeting.weekday or now > end or start - now > timedelta(hours=3):
+    if now > end or start - now > timedelta(hours=3):
         raise ValidationError("You can say you're running late on the day, up to the class's end.")
     if minutes and minutes not in LATE_CHOICES:
         raise ValidationError("Choose 5, 10, 15, 20, 30 or 45 minutes.")
@@ -430,7 +498,7 @@ def mark_late(user, *, meeting: ClassMeeting, day: date, minutes: int, note: str
     if not minutes:
         LateNotice.objects.filter(meeting=meeting, date=day).delete()
         title = f"{course.title} starts on time"
-        body = f"At {meeting.starts_at:%H:%M} after all."
+        body = f"At {start.astimezone(tz):%H:%M} after all."
     else:
         LateNotice.objects.update_or_create(
             meeting=meeting, date=day,
@@ -450,3 +518,46 @@ def mark_late(user, *, meeting: ClassMeeting, day: date, minutes: int, note: str
            link="/today", actor_id=user.pk,
            # Each change is news: "late", then "on time", then "late" again must all arrive.
            dedupe_key=f"late:{meeting.pk}:{day.isoformat()}:{minutes}:{timezone.now():%d%H%M%S%f}")
+
+
+def slot_changing(meeting: ClassMeeting, *, removed: bool, actor=None) -> None:
+    """Before a weekly class moves to another day or time, or leaves the timetable: one-off
+    changes from today on (made for the old slot) go with their notices, waiting CR/GR
+    cancel/shift requests are closed and their requesters told, and (for a move) the class is
+    told its new weekly time. Past changes stay as the record of what happened."""
+    from apps.classreps.models import RepRequest
+    from apps.classreps.services import close_request
+
+    today = datetime.now(ZoneInfo(meeting.institution.timezone)).date()
+    for change in ScheduleChange.objects.filter(meeting=meeting, date__gte=today):
+        if change.notice_id:
+            change.notice.delete()
+        change.delete()
+    why = ("the class was taken off the timetable" if removed
+           else "the class moved to a new weekly time")
+    for req in RepRequest.objects.filter(
+        meeting=meeting, date__gte=today, action__in=["cancel", "shift"],
+        stage__in=["cr_approval", "teacher_approval"],
+    ):
+        close_request(req, why)
+
+
+def tell_new_slot(meeting: ClassMeeting, actor=None) -> None:
+    """The class's weekly day or time changed: its students and teachers are told."""
+    from apps.notifications.models import Notification
+    from apps.notifications.services import _students, notify
+
+    course = meeting.section.offering.course
+    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    room = f" in {meeting.room.code}" if meeting.room_id else ""
+    teachers = set(TeacherAssignment.objects.filter(section_id=meeting.section_id)
+                   .values_list("teacher_id", flat=True))
+    key = (f"slot:{meeting.pk}:{meeting.weekday}:{meeting.starts_at:%H%M}:"
+           f"{timezone.now():%Y%m%d%H%M}")
+    title = f"{course.title} moves to {days[meeting.weekday]}s"
+    body = (f"From now on: {days[meeting.weekday]} "
+            f"{meeting.starts_at:%H:%M}–{meeting.ends_at:%H:%M}{room}.")
+    transaction.on_commit(lambda: notify(
+        _students(meeting.section_id) | teachers, kind=Notification.Kind.CLASS_CHANGED,
+        institution_id=meeting.institution_id, title=title, body=body, link="/timetable",
+        actor_id=actor.pk if actor else None, dedupe_key=key))

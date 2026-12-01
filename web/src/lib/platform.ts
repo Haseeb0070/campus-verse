@@ -9,6 +9,7 @@ export interface CollegeAdmin {
   email: string;
   /** Hasn't set a password yet. */
   invited: boolean;
+  active?: boolean;
   last_login: string | null;
 }
 

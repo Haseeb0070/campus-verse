@@ -180,7 +180,9 @@ def publish_due(now=None) -> int:
 
     now = now or timezone.now()
     published = 0
-    due = Notice.objects.filter(status=Notice.Status.SCHEDULED, publish_at__lte=now)
+    # A paused college's scheduled notices wait (they go out once it's resumed).
+    due = Notice.objects.filter(status=Notice.Status.SCHEDULED, publish_at__lte=now,
+                                institution__is_active=True)
     for notice_id in due.values_list("pk", flat=True)[:100]:
         with transaction.atomic():
             notice = (
@@ -201,6 +203,7 @@ def publish_due(now=None) -> int:
                 notice.save(update_fields=["status", "publish_at", "updated_at"])
                 audit.record(actor=notice.author, action="notice.schedule_skipped",
                              target=notice, changes={"reason": held})
+                _tell_held_back(notice, held)
                 continue
             notice.status = Notice.Status.PUBLISHED
             notice.published_at = notice.publish_at
@@ -302,3 +305,24 @@ def downloadable_file(user, file_id: int):
     if Notice.objects.live().visible_to(user).filter(pk__in=notice_ids).exists():
         return stored
     return None
+
+
+HELD_BACK = {
+    "expired": "it passed its take-down time before it went out",
+    "audience_not_allowed": "you can no longer post to its audience",
+    "author_inactive": "its author's account is no longer active",
+}
+
+
+def _tell_held_back(notice: Notice, reason: str) -> None:
+    """A scheduled notice that couldn't go out: its author is told why (it's in their drafts,
+    or archived), so they don't think it was sent."""
+    from apps.notifications.models import Notification
+    from apps.notifications.services import notify
+
+    where = "It's back in your drafts." if notice.status == Notice.Status.DRAFT else ""
+    transaction.on_commit(lambda: notify(
+        [notice.author_id], kind=Notification.Kind.NOTICE, institution_id=notice.institution_id,
+        title=f"Not sent: {notice.title}"[:200],
+        body=f"Your scheduled notice wasn't sent: {HELD_BACK.get(reason, reason)}. {where}"[:300],
+        link="/notices", dedupe_key=f"notice:{notice.pk}:held:{timezone.now():%Y%m%d%H%M}"))

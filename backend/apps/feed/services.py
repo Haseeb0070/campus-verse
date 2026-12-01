@@ -203,6 +203,9 @@ def delete_post(user, post: Post) -> None:
         raise PermissionDenied("You can only delete your own posts.")
     post.deleted_at = timezone.now()
     post.save(update_fields=["deleted_at", "updated_at"])
+    from apps.notifications.services import forget_links
+
+    forget_links(f"/feed#post-{post.pk}")
 
 
 @transaction.atomic
@@ -339,7 +342,7 @@ def moderate(user, target, *, action: str, note: str = "", report: Report | None
             body=note or "It broke the community guidelines for this space.",
             link=f"/feed#post-{post.pk}",
             actor_id=user.pk,
-            dedupe_key=f"moderation:{kind}:{target.pk}:{action}",
+            dedupe_key=f"moderation:{kind}:{target.pk}:{action}:{timezone.now():%Y%m%d%H%M%S}",
         )
 
 

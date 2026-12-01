@@ -127,6 +127,8 @@ def add_college(owner, *, name: str, short_name: str = "", timezone_name: str = 
     """A new college, empty, with its first admin invited by email to set a password."""
     require_owner(owner)
     details = _clean_details(name=name, short_name=short_name, timezone_name=timezone_name)
+    if Institution.objects.filter(name__iexact=details["name"]).exists():
+        raise ValidationError(f"{details['name']} is already on CampusVerse.")
     details["roll_numbers"] = _clean_rolls(roll_numbers) or Institution.RollNumbers.TWO
     institution = Institution(**details, slug=_slug_for(short_name or name))
     institution.email_domains = _clean_domains(email_domains or [], None)
@@ -430,3 +432,39 @@ def set_student_limit(owner, institution: Institution, limit: int | None) -> Ins
         institution.student_limit = limit
         institution.save(update_fields=["student_limit", "updated_at"])
     return institution
+
+
+# Recovering a college's admin -------------------------------------------------------------------
+
+
+def _college_admin(institution: Institution, user_id: int) -> User:
+    admin = User.objects.filter(
+        pk=user_id, institution=institution, roles__role=RoleAssignment.Role.INSTITUTION_ADMIN,
+        roles__institution=institution,
+    ).first()
+    if admin is None:
+        raise ValidationError("That person isn't one of this college's admins.")
+    return admin
+
+
+@transaction.atomic
+def help_admin(owner, institution: Institution, user_id: int, action: str) -> User:
+    """When a college can't get into its own CampusVerse: resend an admin's invite (a new link
+    to set a password), or reactivate an admin who was deactivated."""
+    from .people import send_invite
+
+    require_owner(owner)
+    admin = _college_admin(institution, user_id)
+    if action == "reactivate":
+        if not admin.is_active:
+            admin.is_active = True
+            admin.save(update_fields=["is_active"])
+    elif action == "resend":
+        if not admin.is_active:
+            raise ValidationError("Reactivate this admin first.")
+        transaction.on_commit(lambda: send_invite(admin, owner))
+    else:
+        raise ValidationError("Unknown action.")
+    audit.record(actor=owner, action=f"platform.admin_{action}", target=institution,
+                 changes={"admin": admin.email})
+    return admin

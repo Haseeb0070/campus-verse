@@ -161,7 +161,7 @@ def _assignment_out(a: Assignment, user, *, detail: bool) -> dict:
             "submitted_count": sum(1 for r in rows if r.latest),
             "graded_count": sum(1 for r in rows if r.grade),
         }
-    elif services.is_student_in(user, a.section_id):
+    elif services.is_student_in(user, a.section_id, past_too=True):
         subs = list(
             Submission.objects.filter(assignment=a, student=user)
             .prefetch_related("files")

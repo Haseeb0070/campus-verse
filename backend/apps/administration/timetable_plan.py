@@ -27,6 +27,7 @@ from apps.academic.models import AcademicTerm, Cohort, Course, Department, Secti
 from apps.enrollment.models import TeacherAssignment
 from apps.identity.models import User
 from apps.scheduling.models import ClassMeeting, Room
+from apps.scheduling.services import slot_changing, tell_new_slot
 
 from .tables import finish_plan
 from .timetable_file import DAY_LABEL, FileRow, norm, person_key
@@ -586,8 +587,12 @@ def apply(run, plan: dict, actor) -> dict:
     rooms_added: dict[str, int] = {}
     for r in plan["rows"]:
         if r["status"] == "remove":
-            # Its attendance stays (as a class no longer on the timetable); its one-off changes go.
-            ClassMeeting.objects.filter(pk=r["meeting_id"]).delete()
+            # Its attendance stays (as a class no longer on the timetable); its coming changes
+            # and waiting requests are closed first, and their requesters told.
+            gone = ClassMeeting.objects.filter(pk=r["meeting_id"]).first()
+            if gone is not None:
+                slot_changing(gone, removed=True, actor=actor)
+                gone.delete()
             removed += 1
             continue
         if r["status"] not in ("new", "update"):
@@ -611,9 +616,15 @@ def apply(run, plan: dict, actor) -> dict:
             created_n += 1
         else:
             meeting = ClassMeeting.objects.get(pk=r["meeting_id"])
+            moved = (values["weekday"], values["starts_at"], values["ends_at"]) != (
+                meeting.weekday, meeting.starts_at, meeting.ends_at)
+            if moved:
+                slot_changing(meeting, removed=False, actor=actor)
             for k, v in values.items():
                 setattr(meeting, k, v)
             meeting.save()  # keeps simple-history records of every changed class
+            if moved:
+                tell_new_slot(meeting, actor=actor)
             updated += 1
 
     assigned = 0

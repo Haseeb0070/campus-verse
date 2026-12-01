@@ -155,7 +155,30 @@ def update_event(user, event: Event, **fields) -> Event:
     _promote(event)  # a bigger capacity may free places
     if before["starts_at"] != event.starts_at:
         _announce_move(user, event, before["starts_at"])
+    elif {"ends_at", "location", "mode", "online_url", "all_day"} & set(changed):
+        _announce_change(user, event, changed)
     return event
+
+
+def _announce_change(user, event: Event, changed: dict) -> None:
+    """Where or until when changed (a new exam room, a later end, now online): everyone the
+    event is for is told."""
+    parts = []
+    if "location" in changed or "mode" in changed:
+        parts.append("Online" if event.mode == Event.Mode.ONLINE else f"Now in {event.location}"
+                     if event.location else "New place")
+    if "ends_at" in changed or "all_day" in changed:
+        ends = timezone.localtime(event.ends_at, ZoneInfo(event.institution.timezone))
+        parts.append(f"{_when(event, event.starts_at)} until {ends:%H:%M}")
+    if "online_url" in changed and event.mode == Event.Mode.ONLINE:
+        parts.append("New link")
+    notify(
+        audience_user_ids(targets_of(event), event.institution_id),
+        kind=Notification.Kind.EVENT, institution_id=event.institution_id,
+        title=f"Changed: {event.title}", body=" · ".join(parts)[:300],
+        link=f"/calendar/{event.pk}", actor_id=user.pk,
+        dedupe_key=f"event:{event.pk}:changed:{timezone.now():%Y%m%d%H%M%S}",
+    )
 
 
 def _when(event: Event, at) -> str:
@@ -176,7 +199,8 @@ def _announce_move(user, event: Event, was, reason: str = "") -> None:
         kind=Notification.Kind.EVENT, institution_id=event.institution_id,
         title=f"Moved: {event.title}", body=body[:300],
         link=f"/calendar/{event.pk}", actor_id=user.pk,
-        dedupe_key=f"event:{event.pk}:moved:{event.starts_at.isoformat()}",
+        dedupe_key=f"event:{event.pk}:moved:{event.starts_at.isoformat()}:"
+                   f"{timezone.now():%Y%m%d%H%M%S}",
     )
 
 
@@ -268,8 +292,8 @@ def unregister(user, event: Event) -> None:
 
 def _promote(event: Event) -> None:
     """Move people up from the waitlist, oldest first, while there's room. Tell each of them."""
-    if event.status == Event.Status.CANCELLED:
-        return
+    if event.status == Event.Status.CANCELLED or event.starts_at <= timezone.now():
+        return  # once it has started, a place is no use to anyone
     going = event.registrations.filter(status=Reg.GOING).count()
     room = None if event.capacity is None else event.capacity - going
     waiting = event.registrations.filter(status=Reg.WAITLISTED).order_by("updated_at", "id")

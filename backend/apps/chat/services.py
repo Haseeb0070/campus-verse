@@ -258,6 +258,11 @@ def send_message(user, conversation: Conversation, *, body: str, client_id: uuid
 
     if not can_access(user, conversation):
         raise PermissionDenied("You're not in this conversation.")
+    if conversation.kind == Conversation.Kind.DIRECT:
+        other = (conversation.members.exclude(user=user).select_related("user").first())
+        if other is not None and not other.user.is_active:
+            raise ValidationError("This person's account is no longer active, so they can't "
+                                  "get messages.")
     from apps.core.ratelimit import limit
 
     limit(user, "chat", per_minute=30)
@@ -539,4 +544,12 @@ def delete_message(user, message: Message) -> Message:
                 changes={"conversation": conversation.pk, "sender": message.sender_id},
             )
         _publish(conversation.channel, {"type": "message.deleted", "id": message.pk})
+        if conversation.kind == Conversation.Kind.DIRECT:
+            # Its text was in the other person's notification: not any more.
+            from apps.notifications.models import Notification
+
+            Notification.objects.filter(
+                actor_id=message.sender_id, link=f"/chat/{conversation.pk}",
+                created_at__gte=message.created_at,
+            ).update(body="Message deleted")
     return message

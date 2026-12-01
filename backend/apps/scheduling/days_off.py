@@ -4,6 +4,7 @@ it. Classes those days show as off (apps.scheduling.services.expand), and everyo
 an important notice, withdrawn again if the days are removed."""
 
 from datetime import date, timedelta
+from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -21,6 +22,12 @@ def when(off: NoClassDay) -> str:
     if off.starts_on == off.ends_on:
         return f"{off.starts_on:%a %d %b}"
     return f"{off.starts_on:%a %d %b} to {off.ends_on:%a %d %b}"
+
+
+def campus_today(user) -> date:
+    from django.utils import timezone
+
+    return timezone.now().astimezone(ZoneInfo(user.institution.timezone)).date()
 
 
 def _departments(user) -> set[int] | None:
@@ -63,7 +70,7 @@ def upcoming(user) -> list[NoClassDay]:
     """From a month ago on, soonest first: all of them for an admin; for a coordinator, their
     departments' and the whole college's."""
     mine = _departments(user)
-    since = date.today() - timedelta(days=30)
+    since = campus_today(user) - timedelta(days=30)
     qs = NoClassDay.objects.filter(institution_id=user.institution_id, ends_on__gte=since)
     if mine is not None:
         qs = qs.filter(Q(department_id__in=mine) | Q(department__isnull=True, cohorts__isnull=True))
@@ -113,18 +120,38 @@ def add(user, *, starts_on: date, ends_on: date, reason: str, department_id: int
     elif cohorts:
         department = None  # an admin's chosen classes, wherever they are
 
+    same = NoClassDay.objects.filter(institution_id=user.institution_id, starts_on=starts_on,
+                                     ends_on=ends_on, department=department)
+    for other in same.prefetch_related("cohorts"):
+        if {c.pk for c in other.cohorts.all()} == {c.pk for c in cohorts}:
+            raise ValidationError("These days off are already set.")
     off = NoClassDay.objects.create(institution_id=user.institution_id, starts_on=starts_on,
                                     ends_on=ends_on, reason=reason, department=department,
                                     created_by=user)
     off.cohorts.set(cohorts)
-    if notify:
+    # Days already over are recorded (their registers stop counting) without telling anyone.
+    if notify and ends_on >= campus_today(user):
         off.notice = _tell(user, off, cohorts)
         off.save(update_fields=["notice"])
+    from apps.classreps.services import close_for_day_off
+
+    close_for_day_off(off)
     audit.record(actor=user, action="timetable.days_off_added", target=off,
                  changes={"from": str(starts_on), "to": str(ends_on), "reason": reason,
                           "for": [c.code for c in cohorts] or (department.name if department
                                                                else "whole college")})
     return off
+
+
+def _targets(user, off: NoClassDay, cohorts):
+    if cohorts:
+        sections = Section.objects.filter(cohort__in=cohorts,
+                                          offering__term__ends_on__gte=off.starts_on,
+                                          offering__term__starts_on__lte=off.ends_on)
+        return [(AudienceScope.SECTION.value, s.pk) for s in sections]
+    if off.department_id:
+        return [(AudienceScope.DEPARTMENT.value, off.department_id)]
+    return [(AudienceScope.INSTITUTION.value, user.institution_id)]
 
 
 def _tell(user, off: NoClassDay, cohorts):
@@ -157,8 +184,21 @@ def remove(user, off: NoClassDay) -> None:
     if not can_remove(user, off):
         raise PermissionDenied("Only an admin can remove days off for the whole college or "
                                "another department.")
-    if off.notice_id:
+    told = off.notice_id is not None
+    if told:
         off.notice.delete()
+    # Whoever was told "no classes" hears that classes are back on (if the days aren't over).
+    if told and off.ends_on >= campus_today(user):
+        from apps.notices.models import Notice
+        from apps.notices.services import publish_notice
+
+        targets = _targets(user, off, list(off.cohorts.all()))
+        if targets:
+            publish_notice(author=user, targets=targets, notice=Notice(
+                title=f"Classes are back on: {when(off)}"[:200],
+                body=f"The days off for {off.reason} were removed. Classes run as on the "
+                     "timetable.",
+                priority=Notice.Priority.IMPORTANT))
     audit.record(actor=user, action="timetable.days_off_removed", target=off,
                  changes={"from": str(off.starts_on), "to": str(off.ends_on),
                           "reason": off.reason})

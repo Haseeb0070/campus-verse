@@ -71,8 +71,9 @@ def roster(section: Section) -> list:
     from apps.academic.rolls import sort_key
 
     institution = section.institution
+    # Deactivated accounts (people who left) aren't on registers.
     return sorted((e.student for e in SectionEnrollment.objects.filter(
-        section=section, status=SectionEnrollment.Status.ACTIVE
+        section=section, status=SectionEnrollment.Status.ACTIVE, student__is_active=True
     ).select_related("student")), key=lambda s: sort_key(institution, s))
 
 
@@ -226,17 +227,42 @@ def own_mark_allowed(user, section: Section) -> bool:
 
 
 def _check_meets(meeting: ClassMeeting, day: date) -> None:
-    """The class meets that day: its weekday in the term, or a day it was moved to."""
-    from apps.scheduling.models import ScheduleChange
+    """The class really runs that day: its weekly day or a day it was moved to, in the term, and
+    not cancelled, moved away, on a day off or while its teacher is on leave."""
+    from apps.scheduling.services import occurrence_on
 
     term = meeting.section.offering.term
     if not term.starts_on <= day <= term.ends_on:
         raise ValidationError("That date isn't in this subject's term.")
-    if day.weekday() == meeting.weekday:
-        return
-    if ScheduleChange.objects.filter(meeting=meeting, new_date=day).exists():
-        return
-    raise ValidationError("This class doesn't meet on that date.")
+    occ = occurrence_on(meeting, day)
+    if occ is None:
+        raise ValidationError("This class doesn't meet on that date.")
+    if not occ.is_happening:
+        raise ValidationError(f"There's no class to take attendance for that day "
+                              f"({occ.note or 'it was ' + occ.status}).")
+
+
+def off_session_ids(sessions) -> set[int]:
+    """Registers of timetabled classes on what is now a day with no classes: kept, but they don't
+    count (a day off can be set after attendance was taken)."""
+    from apps.scheduling.models import NoClassDay
+
+    sessions = [s for s in sessions if s.meeting_id]
+    if not sessions:
+        return set()
+    days_off = list(NoClassDay.objects.filter(
+        institution_id=sessions[0].institution_id,
+        starts_on__lte=max(s.date for s in sessions), ends_on__gte=min(s.date for s in sessions),
+    ).prefetch_related("cohorts"))
+    if not days_off:
+        return set()
+    out = set()
+    for s in sessions:
+        sec = s.section
+        if any(d.covers(s.date, sec.cohort_id, sec.offering.course.department_id)
+               for d in days_off):
+            out.add(s.pk)
+    return out
 
 
 def _summary(records) -> dict:
@@ -258,14 +284,16 @@ def section_report(user, section: Section) -> dict:
     require_enabled(user.institution)
     if not (is_teacher(user, section) or can_correct(user, section)):
         raise PermissionDenied("Only this section's teachers can see its attendance.")
+    all_sessions = list(AttendanceSession.objects.filter(section=section, confirmed=True)
+                        .select_related("taken_by", "meeting", "section__offering__course"))
+    off = off_session_ids(all_sessions)
     records = list(AttendanceRecord.objects.filter(session__section=section,
                                                    session__confirmed=True)
-                   .select_related("session"))
+                   .exclude(session_id__in=off).select_related("session"))
     by_student: dict[int, list] = {}
     for r in records:
         by_student.setdefault(r.student_id, []).append(r)
-    sessions = list(AttendanceSession.objects.filter(section=section, confirmed=True)
-                    .select_related("taken_by", "meeting")[:60])
+    sessions = [s for s in all_sessions if s.pk not in off][:60]
     return {
         "students": [(s, _summary(by_student.get(s.pk, []))) for s in roster(section)],
         "sessions": sessions,
@@ -279,11 +307,14 @@ def my_summary(user) -> list[tuple[Section, dict]]:
         return []
     if not institution.attendance_visible_to_students:
         raise PermissionDenied("Your institution doesn't show attendance to students.")
-    records = AttendanceRecord.objects.filter(student=user, session__confirmed=True).select_related(
-        "session__section__offering__course")
+    records = list(AttendanceRecord.objects.filter(student=user, session__confirmed=True)
+                   .select_related("session__section__offering__course"))
+    off = off_session_ids({r.session_id: r.session for r in records}.values())
     by_section: dict[int, list] = {}
     sections = {}
     for r in records:
+        if r.session_id in off:
+            continue
         by_section.setdefault(r.session.section_id, []).append(r)
         sections[r.session.section_id] = r.session.section
     return [(sections[sid], _summary(recs)) for sid, recs in by_section.items()]

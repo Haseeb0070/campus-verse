@@ -187,7 +187,10 @@ def create_section(user, *, course_id, term_id, code=None, program_id=None,
     term = AcademicTerm.objects.filter(pk=term_id).first()
     _same_institution(user, course)
     _same_institution(user, term)
-    require_department(user, course.department_id)
+    # Their own department's course anywhere, or any course for a class (cohort) they manage
+    # (a Maths course taught to their BS CS class).
+    if not cohort_id:
+        require_department(user, course.department_id)
     if not course.is_active:
         raise ValidationError("That course is archived. Restore it first.")
     cohort = None

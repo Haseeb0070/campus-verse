@@ -75,7 +75,9 @@ def test_expired_scheduled_notice_is_archived_not_sent(campus, django_capture_on
     assert run_due(django_capture_on_commit_callbacks) == 0
     notice.refresh_from_db()
     assert notice.status == Notice.Status.ARCHIVED
-    assert not Notification.objects.exists()
+    # Only the author hears it wasn't sent; the audience gets nothing.
+    assert list(Notification.objects.values_list("recipient_id", "title")) == [
+        (notice.author_id, f"Not sent: {notice.title}")]
     assert AuditLog.objects.filter(action="notice.schedule_skipped",
                                    changes__reason="expired").exists()
 
@@ -87,6 +89,7 @@ def test_deactivated_author_notice_is_not_sent(campus, django_capture_on_commit_
     assert run_due(django_capture_on_commit_callbacks) == 0
     notice.refresh_from_db()
     assert notice.status == Notice.Status.DRAFT
+    # Nobody is told: the audience mustn't get it, and the author's account is inactive.
     assert not Notification.objects.exists()
 
 
@@ -98,4 +101,6 @@ def test_author_who_lost_the_audience_is_not_sent(campus, django_capture_on_comm
     assert notice.status == Notice.Status.DRAFT
     assert AuditLog.objects.filter(action="notice.schedule_skipped",
                                    changes__reason="audience_not_allowed").exists()
-    assert not Notification.objects.exists()
+    # Only the author hears it wasn't sent; the audience gets nothing.
+    assert list(Notification.objects.values_list("recipient_id", "title")) == [
+        (notice.author_id, f"Not sent: {notice.title}")]

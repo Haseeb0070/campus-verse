@@ -106,7 +106,8 @@ def test_bad_input(client, campus, week):
     assert add(client, starts_on="2026-10-01", ends_on="2026-10-02").json()["detail"] == (
         "That leave is already over.")
     assert add(client).status_code == 201
-    assert "already on leave" in add(client, starts_on="2026-11-06", ends_on="2026-11-09").json()["detail"]
+    overlap = add(client, starts_on="2026-11-06", ends_on="2026-11-09")
+    assert "already on leave" in overlap.json()["detail"]
 
 
 def test_leave_with_no_classes_sends_no_notice(client, campus, week):

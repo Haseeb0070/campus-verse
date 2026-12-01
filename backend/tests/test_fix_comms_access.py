@@ -6,6 +6,7 @@ from datetime import date
 from unittest import mock
 
 import pytest
+from django.core.exceptions import ValidationError
 
 from apps.academic.models import Section
 from apps.administration.rollover import start_semester
@@ -74,7 +75,9 @@ def test_audiences_and_notifications_leave_out_deactivated_people(campus):
 def test_no_direct_message_notification_for_a_deactivated_person(campus):
     conv = chat.start_direct(campus.teacher, campus.ayesha)
     deactivate(campus.ayesha)
-    chat.send_message(campus.teacher, conv, body="hello", client_id=uuid.uuid4())
+    # Refused with a reason, rather than kept where nobody will read it.
+    with pytest.raises(ValidationError, match="no longer active"):
+        chat.send_message(campus.teacher, conv, body="hello", client_id=uuid.uuid4())
     assert not Notification.objects.filter(recipient=campus.ayesha).exists()
 
 

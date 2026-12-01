@@ -90,8 +90,10 @@ class RepRequest(InstitutionScopedModel):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="rep_requests"
     )
     role = models.CharField(max_length=2, choices=ClassRep.Role.choices)
+    # SET_NULL: a class leaving the timetable keeps its attendance requests (still waiting for
+    # the teacher); cancel/shift requests for it are closed first (scheduling.slot_changing).
     meeting = models.ForeignKey("scheduling.ClassMeeting", null=True, blank=True,
-                                on_delete=models.CASCADE, related_name="+")
+                                on_delete=models.SET_NULL, related_name="+")
     section = models.ForeignKey("academic.Section", on_delete=models.CASCADE, related_name="+")
     date = models.DateField(help_text="The lecture's date")
     action = models.CharField(max_length=16, choices=Action.choices)

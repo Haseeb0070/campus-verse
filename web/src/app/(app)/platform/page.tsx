@@ -383,7 +383,9 @@ function CollegeCard({ college: c, onMessage }: { college: College; onMessage: (
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-3">
         <p className="text-footnote text-ink-2">
           <span className="font-semibold text-ink">Admins: </span>
-          {c.admins.length === 0 ? "none yet" : c.admins.map((a) => `${a.name} (${a.email}${a.invited ? ", invited" : ""})`).join(" · ")}
+          {c.admins.length === 0 ? "none yet" : c.admins.map((a) => (
+            <AdminChip key={a.id} college={c} admin={a} onMessage={onMessage} />
+          ))}
           <span className="text-ink-3"> · {seen}</span>
         </p>
         <div className="flex flex-wrap gap-2">
@@ -514,5 +516,37 @@ function PauseCollege({ college: c, onDone }: { college: College; onDone: (m?: s
         <input value={reason} onChange={(e) => setReason(e.target.value)} className={field} maxLength={200} placeholder="Trial ended" />
       </label>
     </PanelShell>
+  );
+}
+
+/** One of a college's admins, with a way back in for them: a new invite, or reactivation. */
+function AdminChip({ college: c, admin: a, onMessage }: {
+  college: College; admin: College["admins"][number]; onMessage: (m: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const off = a.active === false;
+  async function help(action: "resend" | "reactivate") {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/platform/colleges/${c.id}/admins/${a.id}`, { method: "POST", body: JSON.stringify({ action }) });
+      await queryClient.invalidateQueries({ queryKey: ["platform"] });
+      onMessage(action === "resend" ? `A new invite is on its way to ${a.email}.` : `${a.name} can sign in again.`);
+    } catch (err) {
+      onMessage(errorDetail(err, "Couldn't do that."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <span className="mr-2 inline-flex items-center gap-1.5">
+      <span className={off ? "text-ink-3 line-through" : ""}>{a.name} ({a.email}{a.invited ? ", invited" : ""}{off ? ", deactivated" : ""})</span>
+      {(off || a.invited) && (
+        <button type="button" disabled={busy} onClick={() => help(off ? "reactivate" : "resend")}
+          className="press h-7 rounded-full bg-fill-strong px-2.5 text-caption font-semibold text-accent-ink disabled:opacity-60">
+          {off ? "Reactivate" : "Resend invite"}
+        </button>
+      )}
+    </span>
   );
 }

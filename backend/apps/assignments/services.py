@@ -24,10 +24,30 @@ def can_manage(user, assignment: Assignment) -> bool:
     return can_target(user, AudienceScope.SECTION, assignment.section_id)
 
 
-def is_student_in(user, section_id: int) -> bool:
+def is_student_in(user, section_id: int, *, past_too: bool = False) -> bool:
+    """In the subject now; with past_too, also in a finished term's subject (to read their work
+    and marks, and for a teacher to finish marking it)."""
+    statuses = [SectionEnrollment.Status.ACTIVE]
+    if past_too:
+        statuses.append(SectionEnrollment.Status.COMPLETED)
     return SectionEnrollment.objects.filter(
-        student=user, section_id=section_id, status=SectionEnrollment.Status.ACTIVE
+        student=user, section_id=section_id, status__in=statuses
     ).exists()
+
+
+def past_section_ids(user) -> set[int]:
+    """Subjects of finished terms this person was in or taught: closing a term archives them,
+    but their work, marks and resources stay readable."""
+    from apps.academic.models import Section
+    from apps.enrollment.models import TeacherAssignment
+
+    ids = set(SectionEnrollment.objects.filter(
+        student=user, status=SectionEnrollment.Status.COMPLETED).values_list("section_id",
+                                                                            flat=True))
+    ids |= set(TeacherAssignment.objects.filter(teacher=user).values_list("section_id",
+                                                                           flat=True))
+    return set(Section.objects.filter(pk__in=ids, institution_id=user.institution_id,
+                                      status=Section.Status.ARCHIVED).values_list("pk", flat=True))
 
 
 def visible_assignments(user):
@@ -35,7 +55,7 @@ def visible_assignments(user):
     in sections they manage, drafts included."""
     if user.institution_id is None:
         return Assignment.objects.none()
-    sections = member_section_ids(user)
+    sections = member_section_ids(user) | past_section_ids(user)
     managed = {s for s in sections if can_target(user, AudienceScope.SECTION, s)}
     now = timezone.now()
     return (
@@ -59,6 +79,25 @@ def get_assignment_for(user, assignment_id: int) -> Assignment:
     return assignment
 
 
+def _check_due_day(a: Assignment) -> None:
+    """The due date is in the subject's term and not on a day with no classes there."""
+    from zoneinfo import ZoneInfo
+
+    from apps.scheduling.models import NoClassDay
+
+    section = a.section
+    term = section.offering.term
+    day = a.due_at.astimezone(ZoneInfo(section.institution.timezone)).date()
+    if day > term.ends_on:
+        raise ValidationError(f"The due date is after the term ends ({term.ends_on:%d %b %Y}).")
+    for off in (NoClassDay.objects.filter(institution_id=section.institution_id,
+                                          starts_on__lte=day, ends_on__gte=day)
+                .prefetch_related("cohorts")):
+        if off.covers(day, section.cohort_id, section.offering.course.department_id):
+            raise ValidationError(f"{day:%a %d %b} is a day with no classes ({off.reason}). "
+                                  "Pick another due date.")
+
+
 def _validate_settings(a: Assignment) -> None:
     a.title = (a.title or "").strip()
     if not a.title:
@@ -73,6 +112,7 @@ def _validate_settings(a: Assignment) -> None:
         raise ValidationError("Attempts must be between 1 and 10.")
     if a.allow_late and a.late_until is not None and a.late_until <= a.due_at:
         raise ValidationError("The late deadline has to be after the due date.")
+    _check_due_day(a)
     if not a.allow_late:
         a.late_until = None
 
@@ -170,7 +210,8 @@ def submit(user, assignment: Assignment, *, text: str = "", uploads=()) -> Submi
 def record_grade(user, assignment: Assignment, student, *, points: Decimal, feedback: str = ""):
     if not can_manage(user, assignment):
         raise PermissionDenied("Only the section's teachers can grade.")
-    if not is_student_in(student, assignment.section_id):
+    # A finished term's students can still be marked (work left at term end).
+    if not is_student_in(student, assignment.section_id, past_too=True):
         raise ValidationError("That student isn't in this section.")
     if points < 0 or points > assignment.max_points:
         raise ValidationError(f"Points must be between 0 and {assignment.max_points}.")
@@ -184,6 +225,9 @@ def record_grade(user, assignment: Assignment, student, *, points: Decimal, feed
     grade.feedback = (feedback or "").strip()
     grade.graded_by = user
     grade.save()
+    if assignment.grades_released_at is not None:
+        # Marks are already out: this student hears about theirs (new or changed).
+        after_commit("grade_given", grade.pk)
     audit.record(
         actor=user,
         action="grade.recorded",
@@ -230,7 +274,8 @@ class RosterRow:
 def roster(assignment: Assignment) -> list[RosterRow]:
     enrollments = (
         SectionEnrollment.objects.filter(
-            section_id=assignment.section_id, status=SectionEnrollment.Status.ACTIVE
+            section_id=assignment.section_id, status=SectionEnrollment.Status.ACTIVE,
+            student__is_active=True,  # people who left aren't "missing" work
         )
         .select_related("student")
         .order_by("student__first_name", "student__last_name")
@@ -270,6 +315,10 @@ def update_assignment(user, assignment: Assignment, **fields) -> Assignment:
     if (has_work and "submission_type" in fields
             and fields["submission_type"] != assignment.submission_type):
         raise ValidationError("Students have handed in already, so how they hand in can't change.")
+    if (has_work and "available_from" in fields
+            and fields["available_from"] > timezone.now() >= assignment.available_from):
+        raise ValidationError("Students have handed in already, so it can't be made to open "
+                              "later.")
     if "max_points" in fields:
         top = Grade.objects.filter(assignment=assignment).order_by("-points").first()
         if top and fields["max_points"] < top.points:
@@ -286,6 +335,16 @@ def update_assignment(user, assignment: Assignment, **fields) -> Assignment:
                for k in EDITABLE if before[k] != getattr(assignment, k)}
     if changed:
         audit.record(actor=user, action="assignment.updated", target=assignment, changes=changed)
+    if "due_at" in changed or "late_until" in changed:
+        # "Late" follows the deadline: work handed in before the new one isn't late any more
+        # (and work after it is).
+        for sub in Submission.objects.filter(assignment=assignment):
+            late = sub.submitted_at > assignment.due_at
+            if sub.is_late != late:
+                sub.is_late = late
+                sub.save(update_fields=["is_late"])
+        if assignment.status == Assignment.Status.PUBLISHED:
+            after_commit("deadline_changed", assignment.pk)
     return assignment
 
 
@@ -313,8 +372,13 @@ def delete_assignment(user, assignment: Assignment) -> None:
         raise ValidationError(
             "Students have handed in work for this assignment, so it can't be deleted."
         )
+    if Grade.objects.filter(assignment=assignment).exists():
+        raise ValidationError("Marks are given for this assignment, so it can't be deleted.")
     audit.record(actor=user, action="assignment.deleted", target=assignment,
                  changes={"title": assignment.title})
+    from apps.notifications.services import forget_links
+
+    forget_links(f"/assignments/{assignment.pk}")
     assignment.delete()  # its files are removed by the cleanup job once nothing uses them
 
 

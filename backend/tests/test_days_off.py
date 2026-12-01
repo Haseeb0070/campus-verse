@@ -21,6 +21,15 @@ MONDAY = date(2026, 11, 9)
 URL = "/api/manage/timetable/days-off"
 
 
+@pytest.fixture(autouse=True)
+def early_november(monkeypatch):
+    """The days off in these tests are still to come."""
+    from django.utils import timezone
+
+    nov_1 = datetime(2026, 11, 1, 9, 0, tzinfo=ZoneInfo("Asia/Karachi"))
+    monkeypatch.setattr(timezone, "now", lambda: nov_1)
+
+
 @pytest.fixture
 def week(campus):
     room = Room.objects.create(institution=campus.inst, code="B-204")
@@ -92,7 +101,7 @@ def test_removing_brings_classes_back_and_withdraws_the_notice(client, campus, w
     day_off = add(client).json()
     assert client.delete(f"{URL}/{day_off['id']}").status_code == 204
     assert occurrences(campus.ayesha, THURSDAY, 1)[0].status == "scheduled"
-    assert not Notice.objects.exists()
+    assert not Notice.objects.filter(title__startswith="No classes").exists()
 
 
 def test_bad_input(client, campus):
@@ -178,3 +187,19 @@ def test_days_off_show_in_the_calendar_of_the_people_they_affect(client, campus,
     # Hamza (3C) has no Maths: nothing for him.
     client.force_login(campus.hamza)
     assert client.get(cal).json()["days"] == []
+
+
+def test_removing_tells_people_classes_are_back_on(client, campus, week):
+    client.force_login(campus.admin)
+    day_off = add(client).json()
+    client.delete(f"{URL}/{day_off['id']}")
+    assert list(Notice.objects.values_list("title", flat=True)) == [
+        "Classes are back on: Thu 05 Nov to Fri 06 Nov"]
+
+
+def test_days_already_over_are_recorded_quietly_and_not_twice(client, campus, week):
+    client.force_login(campus.admin)
+    r = add(client, starts_on="2026-10-01", ends_on="2026-10-01", reason="Rain")
+    assert r.status_code == 201 and not Notice.objects.exists()
+    again = add(client, starts_on="2026-10-01", ends_on="2026-10-01", reason="Rain")
+    assert again.status_code == 422

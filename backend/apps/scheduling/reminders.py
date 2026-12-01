@@ -25,7 +25,7 @@ STUDENT_LEAD = timedelta(minutes=10)
 def send_lecture_reminders(now: datetime | None = None) -> int:
     now = now or timezone.now()
     sent = 0
-    for inst in Institution.objects.all():
+    for inst in Institution.objects.filter(is_active=True):
         tz = ZoneInfo(inst.timezone)
         today = now.astimezone(tz).date()
         meetings = load_meetings(ClassMeeting.objects.filter(institution=inst))

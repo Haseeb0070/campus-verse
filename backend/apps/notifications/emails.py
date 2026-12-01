@@ -41,7 +41,7 @@ def _message(n: Notification) -> EmailMultiAlternatives:
 
 
 def send_for(dedupe_key: str, user_ids: list[int]) -> int:
-    pending = Notification.objects.filter(
+    pending = Notification.objects.filter(institution__is_active=True,
         dedupe_key=dedupe_key, recipient_id__in=user_ids, email_wanted=True,
         emailed_at__isnull=True, recipient__is_active=True,
     ).select_related("recipient")
@@ -76,6 +76,7 @@ def send_leftovers(limit: int = 300) -> int:
     stale = timezone.now() - timedelta(minutes=2)
     keys = (
         Notification.objects.filter(
+            institution__is_active=True,
             email_wanted=True, emailed_at__isnull=True, created_at__lt=stale,
             recipient__is_active=True,
         )

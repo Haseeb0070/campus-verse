@@ -13,8 +13,10 @@ ATTENDANCE_SOURCE = "Recorded by your teachers in CampusVerse."
 
 def my_progress(user) -> list[dict]:
     sections = [e.section for e in SectionEnrollment.objects.filter(
-        student=user, status=SectionEnrollment.Status.ACTIVE
-    ).select_related("section__offering__course", "section__offering__term")]
+        student=user,
+        status__in=[SectionEnrollment.Status.ACTIVE, SectionEnrollment.Status.COMPLETED],
+    ).select_related("section__offering__course", "section__offering__term")
+        .order_by("-section__offering__term__starts_on", "section__offering__course__code")]
     released = Assignment.objects.filter(
         section__in=sections, status=Assignment.Status.PUBLISHED, grades_released_at__isnull=False
     ).order_by("due_at")

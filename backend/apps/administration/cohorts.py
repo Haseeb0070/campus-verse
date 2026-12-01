@@ -111,6 +111,13 @@ def save_cohort(user, cohort: Cohort | None, *, program_id, code, name="", shift
     if not new and before_code != cohort.code:
         # Subjects show their section's code everywhere (timetable, chat, notices).
         cohort.subjects.update(code=cohort.code)
+    if not new and changes.get("status") == Cohort.Status.ARCHIVED:
+        # An archived section (a batch that graduated) has no current members: nobody stays
+        # "in" it alongside the section they're in now. History stays.
+        from apps.academic.models import CohortMember
+
+        CohortMember.objects.filter(cohort=cohort, status=CohortMember.Status.ACTIVE).update(
+            status=CohortMember.Status.LEFT)
     return cohort
 
 
@@ -218,7 +225,8 @@ def enroll_members(subject: Section) -> int:
     new = [
         SectionEnrollment(institution_id=subject.institution_id, section=subject, student_id=sid)
         for sid in CohortMember.objects.filter(cohort_id=subject.cohort_id,
-                                               status=CohortMember.Status.ACTIVE)
+                                               status=CohortMember.Status.ACTIVE,
+                                               student__is_active=True)
         .values_list("student_id", flat=True)
         if sid not in have
     ]

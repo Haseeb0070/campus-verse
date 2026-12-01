@@ -143,6 +143,8 @@ def set_rep(user, cohort: Cohort, term, student, role: str | None, *,
                                "section's CR and GR.")
     if term.institution_id != cohort.institution_id:
         raise ValidationError("That term isn't in your institution.")
+    if role is not None and (not student.is_active or student.kind != "student"):
+        raise ValidationError("Only an active student can be CR or GR.")
     if not CohortMember.objects.filter(cohort=cohort, student=student,
                                        status=CohortMember.Status.ACTIVE).exists():
         raise ValidationError("That student isn't in this section.")
@@ -212,7 +214,8 @@ def reps_of(section: Section) -> list[ClassRep]:
 def carry_reps(user, from_term, to_term) -> int:
     """A new term starts with last term's CRs and GRs, for students still in their section."""
     added = 0
-    for rep in ClassRep.objects.filter(term=from_term).select_related("cohort"):
+    for rep in ClassRep.objects.filter(term=from_term, student__is_active=True
+                                       ).select_related("cohort"):
         if not CohortMember.objects.filter(cohort=rep.cohort, student_id=rep.student_id,
                                            status=CohortMember.Status.ACTIVE).exists():
             continue
@@ -340,6 +343,12 @@ def request_change(rep, *, meeting, day: date, action: str, new_date: date | Non
             raise ValidationError("The lecture has to end after it starts.")
         if new_date == day and starts == meeting.starts_at:
             raise ValidationError("Pick a different date or time.")
+    # The same checks a teacher's change gets (days off, leave, the term, clashes), now, so
+    # nobody is asked to approve something that can't happen.
+    from apps.scheduling.services import validate_change
+
+    validate_change(meeting, day, "cancelled" if action == Action.CANCEL else "moved",
+                    new_date=new_date, new_starts_at=new_starts_at, new_ends_at=new_ends_at)
     if RepRequest.objects.filter(meeting=meeting, date=day,
                                  action__in=[Action.CANCEL, Action.SHIFT],
                                  stage__in=[Stage.CR_APPROVAL, Stage.TEACHER_APPROVAL]).exists():
@@ -357,8 +366,11 @@ def request_change(rep, *, meeting, day: date, action: str, new_date: date | Non
     audit.record(actor=rep, action="classrep.requested", target=req,
                  changes={"action": action, "date": day.isoformat()})
 
+    # Only a CR who can act: an active account, still in this subject.
     crs = set(ClassRep.objects.filter(
-        term_id=section.offering.term_id, cohort_id=section.cohort_id, role=ClassRep.Role.CR
+        term_id=section.offering.term_id, cohort_id=section.cohort_id, role=ClassRep.Role.CR,
+        student__is_active=True, student__enrollments__section=section,
+        student__enrollments__status="active",
     ).exclude(student=rep).values_list("student_id", flat=True))
     if role == ClassRep.Role.GR and action == Action.CANCEL and crs:
         req.stage = Stage.CR_APPROVAL
@@ -586,12 +598,17 @@ def teacher_reply(teacher, req: RepRequest, known: bool) -> RepRequest:
         course = req.section.offering.course
         req.change.delete()
         req.change = None
-        notify(_section_people(req.section_id), kind=Notification.Kind.CLASS_CHANGED,
-               institution_id=req.institution_id,
-               title=f"{course.title} on {req.date:%a %d %b} is back on",
-               body=f"At {req.meeting.starts_at:%H:%M}, as normal. The teacher didn't agree "
-                    "to the change.",
-               link="/timetable", actor_id=teacher.pk, dedupe_key=f"rep:{req.pk}:restored")
+        from apps.scheduling.services import day_off_for
+
+        if req.meeting is not None and day_off_for(req.meeting, req.date) is not None:
+            pass  # the day is off anyway: nothing is "back on"
+        else:
+            notify(_section_people(req.section_id), kind=Notification.Kind.CLASS_CHANGED,
+                   institution_id=req.institution_id,
+                   title=f"{course.title} on {req.date:%a %d %b} is back on",
+                   body=f"At {req.meeting.starts_at:%H:%M}, as normal. The teacher didn't "
+                        "agree to the change.",
+                   link="/timetable", actor_id=teacher.pk, dedupe_key=f"rep:{req.pk}:restored")
     req.stage = Stage.UNDONE
     req.save(update_fields=["stage", "updated_at"])
     RepBlock.objects.get_or_create(teacher=teacher, rep_id=req.requester_id,
@@ -609,6 +626,37 @@ def expire(req: RepRequest) -> None:
     req.save(update_fields=["stage", "updated_at"])
     _tell([req.requester_id], req, "Your request lapsed",
           f"{_label(req)}. It wasn't approved 15 minutes before the lecture.", "expired")
+
+
+def close_request(req: RepRequest, why: str) -> None:
+    """A waiting request that can't happen any more: closed, and the requester told why."""
+    req.stage = Stage.DECLINED
+    req.decided_at = timezone.now()
+    req.save(update_fields=["stage", "decided_at", "updated_at"])
+    _tell([req.requester_id], req, "Your request is closed",
+          f"{_label(req)}. {why[:1].upper()}{why[1:]}.", "closed")
+
+
+def close_for_day_off(off) -> int:
+    """Waiting cancel/shift requests for lectures that fall on new days off (or shifts into
+    them) can't happen any more: closed, and the requester told why."""
+    count = 0
+    waiting = RepRequest.objects.filter(
+        institution_id=off.institution_id, stage__in=[Stage.CR_APPROVAL, Stage.TEACHER_APPROVAL],
+        action__in=[Action.CANCEL, Action.SHIFT],
+    ).select_related("meeting__section__offering__course", "section__offering__course")
+    for req in waiting:
+        if req.meeting is None:
+            continue
+        sec = req.meeting.section
+        hit = (off.covers(req.date, sec.cohort_id, sec.offering.course.department_id)
+               or (req.new_date and off.covers(req.new_date, sec.cohort_id,
+                                               sec.offering.course.department_id)))
+        if not hit:
+            continue
+        close_request(req, f"there are no classes then: {off.reason}")
+        count += 1
+    return count
 
 
 def expire_overdue() -> int:

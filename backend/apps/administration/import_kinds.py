@@ -132,7 +132,9 @@ def _mark_over_limit(institution_id: int, plan: list[dict]) -> None:
     room = limit - User.objects.filter(institution_id=institution_id, kind="student",
                                        is_active=True).count()
     for row in plan:
-        if row["status"] == "new" and row["kind"] == "student":
+        new_kind = row["changes"].get("kind", [None, None])[1]
+        becomes = row["status"] == "update" and new_kind == "student"
+        if (row["status"] == "new" and row["kind"] == "student") or becomes:
             if room > 0:
                 room -= 1
             else:
@@ -159,9 +161,14 @@ def apply_people(run, plan: dict, actor) -> dict:
             created += 1
         elif r["status"] == "update":
             user = User.objects.get(pk=r["user_id"])
+            old_kind = user.kind
             for name, (_, new) in r["changes"].items():
                 setattr(user, name, new)
             user.save(update_fields=list(r["changes"]))
+            if "kind" in r["changes"]:
+                from .people import kind_changed
+
+                kind_changed(actor, user, old_kind, user.kind)
             updated += 1
     return {"created": created, "invited": created, "updated": updated,
             "skipped": plan["summary"]["error"]}
@@ -209,6 +216,12 @@ def build_enrollment(institution_id: int, term, rows: list[dict]) -> dict:
             row["message"] = f"Nobody here has the email or ID “{who}”. Import people first."
             continue
         row["label"] = person.get_full_name() or person.email
+        if not person.is_active:
+            row["message"] = f"{person.email}'s account is deactivated. Reactivate it first."
+            continue
+        if section is not None and section.status != Section.Status.ACTIVE:
+            row["message"] = f"The subject {code} · {sec} is archived."
+            continue
         if role not in ("student", "teacher"):
             row["message"] = "Role must be student or teacher."
             continue

@@ -42,9 +42,13 @@ def visible_resources(user, *, status: str = "active", offering_id: int | None =
     or all: archived material stays findable rather than disappearing (SRS 2.1)."""
     if not user.is_authenticated or user.institution_id is None:
         return Resource.objects.none()
+    from apps.assignments.services import past_section_ids
+
+    past = past_section_ids(user)
     qs = Resource.objects.filter(
         Q(pk__in=Resource.objects.visible_to(user).values("pk")) | _oversight_q(user)
-    )
+        | Q(targets__scope_type="section", targets__scope_id__in=past)
+    ).distinct()
     if status in (Resource.Status.ACTIVE, Resource.Status.ARCHIVED):
         qs = qs.filter(status=status)
     if offering_id:

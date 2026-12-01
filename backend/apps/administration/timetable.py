@@ -16,6 +16,7 @@ from apps.academic.models import Section
 from apps.enrollment.models import TeacherAssignment
 from apps.governance import audit
 from apps.scheduling.models import ClassMeeting, Room
+from apps.scheduling.services import slot_changing, tell_new_slot
 
 from .imports import DAY_LABEL, current_term
 from .people import require_admin
@@ -113,12 +114,23 @@ def save(admin, meeting: ClassMeeting | None, *, force: bool = False, **fields) 
     if found and not force:
         raise WeeklyClash(found)
     before = _describe(meeting) if meeting else None
+    moved = False
+    if meeting is not None:
+        if values["section"].pk != meeting.section_id:
+            raise ValidationError("A class can't move to another subject: remove it and add the "
+                                  "new subject's class instead.")
+        moved = (values["weekday"], values["starts_at"], values["ends_at"]) != (
+            meeting.weekday, meeting.starts_at, meeting.ends_at)
+        if moved:
+            slot_changing(meeting, removed=False, actor=admin)
     if meeting is None:
         meeting = ClassMeeting(institution_id=admin.institution_id)
     for k, v in values.items():
         setattr(meeting, k, v)
     meeting.full_clean(exclude=["online_url", "last_import"])
     meeting.save()  # simple-history keeps the earlier version
+    if moved:
+        tell_new_slot(meeting, actor=admin)
     after = _describe(meeting)
     audit.record(actor=admin, action="timetable.class_added" if before is None
                  else "timetable.class_changed", target=meeting,
@@ -133,4 +145,5 @@ def remove(admin, meeting: ClassMeeting) -> None:
     require_admin(admin)
     audit.record(actor=admin, action="timetable.class_removed", target=meeting,
                  changes=_describe(meeting))
+    slot_changing(meeting, removed=True, actor=admin)
     meeting.delete()

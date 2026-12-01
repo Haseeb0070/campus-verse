@@ -45,7 +45,8 @@ def send(user_ids: list[int], *, title: str, body: str, link: str, kind: str) ->
         return 0
     # Never push to a deactivated account (their phone may still hold a registered token).
     devices = dict(
-        PushDevice.objects.filter(user_id__in=user_ids, user__is_active=True).values_list(
+        PushDevice.objects.filter(user_id__in=user_ids, user__is_active=True,
+                                  user__institution__is_active=True).values_list(
             "token", "sound"
         )
     )

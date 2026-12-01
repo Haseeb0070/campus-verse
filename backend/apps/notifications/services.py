@@ -36,6 +36,11 @@ def notify(
     wanted = set(recipients) - {actor_id}
     if not wanted:
         return 0
+    from apps.academic.models import Institution
+
+    # A paused college's people can't sign in: they're sent nothing until it's resumed.
+    if not Institution.objects.filter(pk=institution_id, is_active=True).exists():
+        return 0
     # Deactivated people get nothing: no stored notification, email, live event or push.
     wanted = set(
         User.objects.filter(pk__in=wanted, is_active=True).values_list("pk", flat=True)
@@ -196,18 +201,56 @@ def assignment_opened(assignment_id: int) -> int:
 
 
 def grades_released(assignment_id: int) -> int:
-    from apps.assignments.models import Assignment
+    """Marks released: each student who has one is told (one message per student and mark, so a
+    mark given or changed later is told too, via grade_given)."""
+    from apps.assignments.models import Assignment, Grade
 
     a = Assignment.objects.filter(pk=assignment_id, grades_released_at__isnull=False).first()
     if a is None:
         return 0
+    sent = 0
+    for g in Grade.objects.filter(assignment=a):
+        sent += grade_given(g.pk)
+    return sent
+
+
+def grade_given(grade_id: int) -> int:
+    """A student's mark, once marks are released: told once per version of their mark."""
+    from apps.assignments.models import Grade
+
+    g = Grade.objects.select_related("assignment").filter(pk=grade_id).first()
+    if g is None or g.assignment.grades_released_at is None:
+        return 0
+    a = g.assignment
     return notify(
-        _students(a.section_id),
+        [g.student_id],
         kind=Kind.GRADES_RELEASED,
         institution_id=a.institution_id,
-        title=f"Grades are out for {a.title}",
+        title=f"Your mark for {a.title} is in",
+        body=f"{g.points:g} of {a.max_points}.",
         link=f"/assignments/{a.pk}",
-        dedupe_key=f"assignment:{a.pk}:grades",
+        dedupe_key=f"grade:{a.pk}:{g.student_id}:{g.points}:{g.updated_at:%Y%m%d%H%M%S}",
+    )
+
+
+def deadline_changed(assignment_id: int) -> int:
+    """The due date (or late window) moved: the section is told the new one."""
+    from apps.assignments.models import Assignment
+
+    a = (Assignment.objects.select_related("section__offering__course", "institution")
+         .filter(pk=assignment_id, status=Assignment.Status.PUBLISHED).first())
+    if a is None:
+        return 0
+    late = f" Late work until {_local(a.late_until, a.institution)}." if a.late_until else ""
+    return notify(
+        _students(a.section_id),
+        kind=Kind.ASSIGNMENT_OPENED,
+        institution_id=a.institution_id,
+        title=f"New deadline: {a.title}",
+        body=f"{a.section.offering.course.code} · now due {_local(a.due_at, a.institution)}.{late}",
+        link=f"/assignments/{a.pk}",
+        actor_id=a.created_by_id,
+        dedupe_key=f"assignment:{a.pk}:deadline:{a.due_at:%Y%m%d%H%M}:{a.late_until or ''}",
     )
 
 
@@ -265,7 +308,7 @@ def send_scheduled(now=None) -> dict[str, int]:
             title=f"{a.title} is due soon",
             body=f"Due {_local(a.due_at, a.institution)}. You haven't submitted yet.",
             link=f"/assignments/{a.pk}",
-            dedupe_key=f"assignment:{a.pk}:due24",
+            dedupe_key=f"assignment:{a.pk}:due24:{a.due_at:%Y%m%d%H%M}",
         )
     return {"opened": opened, "reminded": reminded}
 
@@ -275,3 +318,11 @@ def mark_read(user, ids: list[int] | None = None) -> int:
     if ids is not None:
         qs = qs.filter(pk__in=ids)
     return qs.update(read_at=timezone.now())
+
+
+def forget_links(*links: str) -> int:
+    """Something was deleted: notifications pointing at it go (no dead links in the list)."""
+    if not links:
+        return 0
+    deleted, _ = Notification.objects.filter(link__in=links).delete()
+    return deleted
