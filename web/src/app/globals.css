@@ -665,3 +665,68 @@ body {
 *::-webkit-scrollbar {
   display: none;
 }
+
+/* The guided tour. One spotlight glides from thing to thing (its shadow is the dim), the card
+   slides with it on the same curve, and each step's words settle in. */
+@keyframes cv-tour-dim {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cv-tour-card {
+  from { opacity: 0; transform: translate3d(var(--x), calc(var(--y) + 10px), 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(var(--x), var(--y), 0) scale(1); }
+}
+
+@keyframes cv-tour-words {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes cv-tour-pulse {
+  0% { opacity: 0.7; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+
+.tour-spot {
+  transition:
+    transform 520ms cubic-bezier(0.32, 0.72, 0, 1),
+    width 520ms cubic-bezier(0.32, 0.72, 0, 1),
+    height 520ms cubic-bezier(0.32, 0.72, 0, 1),
+    border-radius 520ms cubic-bezier(0.32, 0.72, 0, 1),
+    box-shadow 320ms ease-out,
+    opacity 220ms ease-out;
+  animation: cv-tour-dim 320ms ease-out backwards;
+}
+
+.tour-pulse {
+  animation: cv-tour-pulse 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.tour-card {
+  transition:
+    transform 520ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 220ms ease-out;
+  animation: cv-tour-card 420ms cubic-bezier(0.16, 1, 0.3, 1) 120ms backwards;
+}
+
+.tour-words {
+  animation: cv-tour-words 360ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot,
+  .tour-card {
+    transition: opacity 150ms ease-out;
+  }
+  .tour-card {
+    animation: cv-tour-dim 150ms ease-out backwards;
+  }
+  .tour-words {
+    animation: cv-tour-dim 150ms ease-out both;
+  }
+  .tour-pulse {
+    animation: none;
+    opacity: 0;
+  }
+}

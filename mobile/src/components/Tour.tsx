@@ -5,8 +5,7 @@ import { type ComponentRef, createContext, useCallback, useContext, useEffect, u
 import { Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
-  FadeInDown,
-  FadeOutUp,
+  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -31,6 +30,8 @@ import { font, useTheme } from "@/theme";
  * signed in; finished or skipped, it's remembered on their account (the website won't show its
  * tour again either). More → Guided tour plays it again.
  */
+
+type Hole = { x: number; y: number; w: number; h: number };
 
 // Things the tour can point at, and taps on them (for "try it" steps).
 type Spot = ComponentRef<typeof View>;
@@ -104,7 +105,8 @@ export function TourProvider({ children, enabled }: { children: React.ReactNode;
 
 const PAD = 6;
 const GAP = 14;
-const SPRING = { damping: 18, stiffness: 170, mass: 0.9 };
+// One calm curve for every move (quick to leave, long to settle): no wobble, no overshoot.
+const MOVE = { duration: 480, easing: Easing.bezier(0.32, 0.72, 0, 1) };
 const DIM = "rgba(8,16,32,0.66)";
 
 function tap(style: "light" | "success" = "light") {
@@ -132,7 +134,8 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: (completed: boolean
   const cardTop = useSharedValue(H * 0.32);
   const pulse = useSharedValue(0);
   const shown = useSharedValue(0);
-  const [hole, setHole] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [hole, setHole] = useState<Hole | null>(null);
+  const placed = useRef(false);
   const found = hole !== null;
 
   useEffect(() => {
@@ -143,12 +146,17 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: (completed: boolean
     tap();
     setI(Math.max(0, Math.min(steps.length - 1, n)));
   }, [steps.length]);
+  // Fade out, then go: the tour never just vanishes.
+  const close = useCallback((completed: boolean) => {
+    shown.set(withTiming(0, { duration: 200 }));
+    setTimeout(() => onDone(completed), 200);
+  }, [onDone, shown]);
   const next = useCallback(() => {
     if (last) {
       tap("success");
-      onDone(true);
+      close(true);
     } else go(i + 1);
-  }, [last, onDone, go, i]);
+  }, [last, close, go, i]);
 
   // Open the screen the target is on: its tab, or More for a row there.
   useEffect(() => {
@@ -160,24 +168,33 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: (completed: boolean
     }
   }, [target, step.tryIt]);
 
-  // Verse reacts to each step.
+  // Verse greets at the start and cheers at the end; in between it only changes mood, so the
+  // card isn't hopping about on every step.
   useEffect(() => {
-    const t = setTimeout(() => verse.current?.poke(step.act ?? "bounce", step.act === "spin" ? 1 : undefined), 180);
+    if (i !== 0 && !last) return;
+    const t = setTimeout(() => verse.current?.poke(step.act ?? "bounce", step.act === "spin" ? 1 : undefined), 260);
     return () => clearTimeout(t);
-  }, [i, step.act]);
+  }, [i, last, step.act]);
 
   // Find the target while its screen settles; anything below the tab bar counts as not there.
+  // Until it turns up, the spotlight stays where it was (it used to fly to the middle of the
+  // screen and back, a zig-zag on every step that opened another screen).
   useEffect(() => {
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
+    const same = (a: Hole | null, b: Hole | null) =>
+      a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+    const put = (h: Hole | null) => setHole((old) => (same(old, h) ? old : h));
     const measure = () => {
       const view = target ? targets.get(target) : undefined;
+      const giveUp = !target || tries >= 8;
       if (!view) {
-        setHole(null);
+        if (giveUp) put(null);
       } else {
         view.measureInWindow((x, y, w, h) => {
           const ok = w > 0 && h > 0 && y >= insets.top && y + h <= H;
-          setHole(ok ? { x: x - PAD, y: y - PAD, w: w + PAD * 2, h: h + PAD * 2 } : null);
+          if (ok) put({ x: Math.round(x - PAD), y: Math.round(y - PAD), w: Math.round(w + PAD * 2), h: Math.round(h + PAD * 2) });
+          else if (giveUp) put(null);
         });
       }
       if (++tries < 12) timer = setTimeout(measure, 110);
@@ -186,31 +203,30 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: (completed: boolean
     return () => clearTimeout(timer);
   }, [target, i, H, insets.top]);
 
-  // Glide the spotlight and the card to the new place.
+  // Glide the spotlight and the card to the new place, together, on one curve.
   useEffect(() => {
-    if (hole) {
-      hx.set(withSpring(hole.x, SPRING));
-      hy.set(withSpring(hole.y, SPRING));
-      hw.set(withSpring(hole.w, SPRING));
-      hh.set(withSpring(hole.h, SPRING));
-    } else {
-      hx.set(withSpring(W / 2, SPRING));
-      hy.set(withSpring(H / 2, SPRING));
-      hw.set(withSpring(0, SPRING));
-      hh.set(withSpring(0, SPRING));
-    }
     const top = !hole
       ? Math.max(insets.top + 24, H * 0.3)
       : hole.y + hole.h / 2 > H / 2
         ? hole.y - GAP - cardH // above a low target (the tab bar)
         : hole.y + hole.h + GAP; // below a high one
-    cardTop.set(withSpring(Math.min(Math.max(insets.top + 12, top), H - cardH - insets.bottom - 12), SPRING));
+    const cardY = Math.min(Math.max(insets.top + 12, top), H - cardH - insets.bottom - 12);
+    // With nothing to point at, the spotlight closes into the card: the whole screen dims.
+    const to = hole ?? { x: W / 2, y: cardY + cardH / 2, w: 0, h: 0 };
+    // The first place is taken at once (the overlay fades in there); after that, everything glides.
+    const move = (v: typeof hx, n: number) => v.set(placed.current ? withTiming(n, MOVE) : n);
+    move(hx, to.x);
+    move(hy, to.y);
+    move(hw, to.w);
+    move(hh, to.h);
+    move(cardTop, cardY);
+    placed.current = true;
   }, [hole, cardH, W, H, insets.top, insets.bottom, hx, hy, hw, hh, cardTop]);
 
   // "Try it": the ring pulses until the real thing is tapped.
   useEffect(() => {
     pulse.set(step.tryIt
-      ? withRepeat(withSequence(withTiming(1, { duration: 650, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 650 })), -1)
+      ? withRepeat(withSequence(withTiming(1, { duration: 1100, easing: Easing.bezier(0.16, 1, 0.3, 1) }), withTiming(0, { duration: 0 })), -1)
       : withTiming(0, { duration: 150 }));
   }, [step.tryIt, i, pulse]);
   useEffect(() => {
@@ -241,24 +257,47 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: (completed: boolean
     const x = Math.round(hx.value) + Math.round(hw.value);
     return { left: x, top: Math.round(hy.value), width: Math.max(0, W - x), height: Math.round(hh.value) };
   });
+  // What you see: one shape with a very thick border, whose inner edge is the spotlight. The
+  // inner corners are rounded like the ring, so no square corners of page show around it.
+  const BIG = Math.ceil(Math.max(W, H) * 2);
+  const dim = useAnimatedStyle(() => {
+    const r = Math.min(16, hw.value / 2, hh.value / 2);
+    return {
+      left: hx.value - BIG,
+      top: hy.value - BIG,
+      width: hw.value + BIG * 2,
+      height: hh.value + BIG * 2,
+      borderRadius: BIG + r,
+    };
+  });
   const ring = useAnimatedStyle(() => ({
-    left: hx.value - pulse.value * 5,
-    top: hy.value - pulse.value * 5,
-    width: hw.value + pulse.value * 10,
-    height: hh.value + pulse.value * 10,
-    opacity: hw.value > 4 ? 1 - pulse.value * 0.45 : 0,
+    left: hx.value,
+    top: hy.value,
+    width: hw.value,
+    height: hh.value,
+    opacity: hw.value > 4 ? 1 : 0,
+  }));
+  // "Try it": a soft halo breathes out from the ring; the ring itself stays put.
+  const halo = useAnimatedStyle(() => ({
+    left: hx.value - pulse.value * 9,
+    top: hy.value - pulse.value * 9,
+    width: hw.value + pulse.value * 18,
+    height: hh.value + pulse.value * 18,
+    opacity: hw.value > 4 && pulse.value > 0 ? 0.75 * (1 - pulse.value) : 0,
   }));
   const card = useAnimatedStyle(() => ({ transform: [{ translateY: cardTop.value }] }));
 
   const dots = steps.length <= 14;
   return (
     <Animated.View pointerEvents="box-none" style={[{ position: "absolute", left: 0, top: 0, width: W, height: H, zIndex: 1000 }, fade]}>
-      {/* The dim, in four parts around the spotlight, so the real thing can still be tapped. */}
-      <Animated.View style={[{ position: "absolute", backgroundColor: DIM }, top]} />
-      <Animated.View style={[{ position: "absolute", backgroundColor: DIM }, bottom]} />
-      <Animated.View style={[{ position: "absolute", backgroundColor: DIM }, left]} />
-      <Animated.View style={[{ position: "absolute", backgroundColor: DIM }, right]} />
+      {/* Taps: blocked in four clear parts around the spotlight, so the real thing can be tapped. */}
+      <Animated.View style={[{ position: "absolute" }, top]} />
+      <Animated.View style={[{ position: "absolute" }, bottom]} />
+      <Animated.View style={[{ position: "absolute" }, left]} />
+      <Animated.View style={[{ position: "absolute" }, right]} />
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", borderWidth: BIG, borderColor: DIM }, dim]} />
       <Animated.View pointerEvents="none" style={[{ position: "absolute", borderRadius: 16, borderWidth: 2.5, borderColor: p.accent }, ring]} />
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", borderRadius: 20, borderWidth: 2, borderColor: p.accent }, halo]} />
 
       <Animated.View
         accessibilityViewIsModal
@@ -286,7 +325,7 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: (completed: boolean
         <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
           <Verse ref={verse} size={46} state={step.mood ?? "calm"} outline={p.surface} />
           {/* The words slide in fresh for every step. */}
-          <Animated.View key={i} entering={FadeInDown.springify().damping(16)} exiting={FadeOutUp.duration(120)} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+          <Animated.View key={i} entering={FadeIn.duration(260).delay(90)} style={{ flex: 1 }} accessibilityLiveRegion="polite">
             <Text accessibilityRole="header" numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 16, color: p.ink }}>
               {step.title}
             </Text>
@@ -298,7 +337,7 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: (completed: boolean
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <Pressable accessibilityRole="button" onPress={() => onDone(false)} hitSlop={10}>
+          <Pressable accessibilityRole="button" onPress={() => close(false)} hitSlop={10}>
             <Text style={{ fontFamily: font.bold, fontSize: 13, color: p.ink2 }}>Skip</Text>
           </Pressable>
           {dots ? (

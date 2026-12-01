@@ -26,6 +26,8 @@ export const useTour = () => useContext(TourContext);
 const PAD = 8;
 const BUBBLE = 340;
 
+type Box = { x: number; y: number; w: number; h: number };
+
 function visible(el: Element) {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -103,38 +105,62 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
   const colours = guideColours(site);
   const Guide = useGuide(name, colours);
   const [i, setI] = useState(0);
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [rect, setRect] = useState<Box | null>(null);
   const [viaMore, setViaMore] = useState(false);
   const [view, setView] = useState({ w: 0, h: 0 });
+  const [cardH, setCardH] = useState(200);
+  const [closing, setClosing] = useState(false);
   const bubble = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<Box | null>(null);
   const step = steps[i];
   const last = i === steps.length - 1;
   const chapters = [...new Set(steps.map((s) => s.chapter))];
   const chapterSteps = steps.filter((s) => s.chapter === step.chapter);
   const nextChapter = steps.findIndex((s, n) => n > i && s.chapter !== step.chapter);
 
+  // Fade out, then go: the tour never just vanishes.
+  const close = useCallback(() => {
+    setClosing(true);
+    window.setTimeout(onDone, 240);
+  }, [onDone]);
   const go = useCallback((n: number) => setI(Math.max(0, Math.min(steps.length - 1, n))), [steps.length]);
-  const next = useCallback(() => (last ? onDone() : go(i + 1)), [last, onDone, go, i]);
+  const next = useCallback(() => (last ? close() : go(i + 1)), [last, close, go, i]);
 
   // Open the step's page.
   useEffect(() => {
     if (step.go && pathname !== step.go) router.push(step.go);
   }, [step, pathname, router]);
 
-  // Follow the target as the page loads, scrolls and resizes.
+  // Follow the target as the page loads, scrolls and resizes. While the next page is still
+  // loading, the spotlight waits where it was instead of collapsing and coming back.
   useLayoutEffect(() => {
     let frame = 0;
     let tries = 0;
+    let scrolled = false;
+    const put = (r: Box | null) => {
+      const old = rectRef.current;
+      if (r && old && r.x === old.x && r.y === old.y && r.w === old.w && r.h === old.h) return;
+      if (!r && !old) return;
+      rectRef.current = r;
+      setRect(r);
+    };
     const measure = () => {
-      setView({ w: window.innerWidth, h: window.innerHeight });
+      setView((v) => (v.w === window.innerWidth && v.h === window.innerHeight ? v : { w: window.innerWidth, h: window.innerHeight }));
       const found = find(step.target);
       setViaMore(found.viaMore);
       if (found.el) {
-        const r = found.el.getBoundingClientRect();
-        if (r.bottom < 0 || r.top > window.innerHeight) found.el.scrollIntoView({ block: "center" });
-        setRect(found.el.getBoundingClientRect());
-      } else {
-        setRect(null);
+        let r = found.el.getBoundingClientRect();
+        if (!scrolled && (r.bottom < 0 || r.top > window.innerHeight)) {
+          scrolled = true;
+          found.el.scrollIntoView({ block: "center", behavior: "smooth" });
+          r = found.el.getBoundingClientRect();
+        }
+        put({
+          x: Math.round(r.left - PAD), y: Math.round(r.top - PAD),
+          w: Math.round(r.width + PAD * 2), h: Math.round(r.height + PAD * 2),
+        });
+      } else if (!step.target || tries > 12) {
+        put(null);
       }
     };
     const loop = () => {
@@ -156,6 +182,15 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
     };
   }, [step, pathname]);
 
+  // The card's real height, so it sits exactly above a low target and never runs off screen.
+  useLayoutEffect(() => {
+    const el = bubble.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setCardH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // "Try it": tapping the real thing moves the tour on.
   useEffect(() => {
     if (!step.tryIt) return;
@@ -171,59 +206,84 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
   useEffect(() => {
     bubble.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onDone();
+      if (e.key === "Escape") close();
       else if (e.key === "ArrowRight") next();
       else if (e.key === "ArrowLeft") go(i - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [i, next, go, onDone]);
+  }, [i, next, go, close]);
 
-  // Whole pixels, so the four dim pieces meet without hairline seams.
-  const hole = rect && {
-    x: Math.round(rect.left - PAD), y: Math.round(rect.top - PAD),
-    w: Math.round(rect.width + PAD * 2), h: Math.round(rect.height + PAD * 2),
-  };
+  const hole = rect;
   const width = Math.min(BUBBLE, view.w - 32);
   // Beside the target if there's room (a sidebar item), else below or above it, else centred.
-  let pos: React.CSSProperties = { left: (view.w - width) / 2, top: Math.max(16, view.h / 2 - 150) };
+  // Always placed by its top-left corner, so every move between places is one smooth slide.
+  const clampY = (y: number) => Math.min(Math.max(16, y), view.h - cardH - 16);
+  const clampX = (x: number) => Math.min(Math.max(16, x), view.w - width - 16);
+  let x = (view.w - width) / 2;
+  let y = clampY(view.h / 2 - cardH / 2);
   if (hole) {
     if (hole.x + hole.w + 16 + width < view.w - 16 && hole.w < view.w / 2) {
-      pos = { left: hole.x + hole.w + 16, top: Math.min(Math.max(16, hole.y - 20), view.h - 300) };
-    } else if (hole.y + hole.h + 270 < view.h) {
-      pos = { left: Math.min(Math.max(16, hole.x), view.w - width - 16), top: hole.y + hole.h + 14 };
+      x = hole.x + hole.w + 16;
+      y = clampY(hole.y + hole.h / 2 - 44);
+    } else if (hole.y + hole.h + 14 + cardH < view.h - 16) {
+      x = clampX(hole.x);
+      y = hole.y + hole.h + 14;
     } else {
-      pos = { left: Math.min(Math.max(16, hole.x), view.w - width - 16), bottom: view.h - hole.y + 14 };
+      x = clampX(hole.x);
+      y = clampY(hole.y - 14 - cardH);
     }
   }
+  x = Math.round(x);
+  y = Math.round(y);
+  // With nothing to point at, the spotlight closes to a point behind the card: all dim.
+  const spot = hole ?? { x: Math.round(x + width / 2), y: Math.round(y + cardH / 2), w: 0, h: 0 };
   const text = viaMore ? `${step.text} On a phone it's under More.` : step.text;
-  const dim = "fixed z-[60] bg-[rgb(8_16_32/0.62)] transition-all duration-300 ease-out motion-reduce:transition-none";
+  const ring = hole ? "var(--cv-accent)" : "transparent";
 
   return (
     <div aria-live="polite">
-      {/* The dim, in four parts around the hole, so the real thing can still be tapped. */}
+      {/* Clicks: blocked around the spotlight, so only the real thing inside it can be tapped. */}
       {hole ? (
         <>
-          <div className={dim} style={{ left: 0, top: 0, width: "100vw", height: Math.max(0, hole.y) }} />
-          <div className={dim} style={{ left: 0, top: hole.y + hole.h, width: "100vw", bottom: 0 }} />
-          <div className={dim} style={{ left: 0, top: hole.y, width: Math.max(0, hole.x), height: hole.h }} />
-          <div className={dim} style={{ left: hole.x + hole.w, top: hole.y, right: 0, height: hole.h }} />
-          <div aria-hidden="true"
-            className="pointer-events-none fixed z-[60] rounded-[14px] ring-2 ring-accent ring-offset-2 ring-offset-transparent transition-all duration-300 ease-out motion-reduce:transition-none"
-            style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }} />
+          <div className="fixed z-[60]" style={{ left: 0, top: 0, width: "100vw", height: Math.max(0, hole.y) }} />
+          <div className="fixed z-[60]" style={{ left: 0, top: hole.y + hole.h, width: "100vw", bottom: 0 }} />
+          <div className="fixed z-[60]" style={{ left: 0, top: hole.y, width: Math.max(0, hole.x), height: hole.h }} />
+          <div className="fixed z-[60]" style={{ left: hole.x + hole.w, top: hole.y, right: 0, height: hole.h }} />
         </>
       ) : (
-        <div className={`${dim} inset-0`} />
+        <div className="fixed inset-0 z-[60]" />
       )}
 
+      {/* The spotlight: one shape whose shadow is the dim, so it glides without seams. */}
+      <div aria-hidden="true" className="tour-spot pointer-events-none fixed left-0 top-0 z-[60]"
+        style={{
+          width: spot.w,
+          height: spot.h,
+          transform: `translate3d(${spot.x}px, ${spot.y}px, 0)`,
+          borderRadius: hole ? 14 : 999,
+          boxShadow: `0 0 0 2px ${ring}, 0 0 0 7px color-mix(in srgb, ${ring} 22%, transparent), 0 0 0 200vmax rgb(8 16 32 / 0.6)`,
+          opacity: closing ? 0 : 1,
+        }}>
+        {step.tryIt && hole && !closing && (
+          <div key={i} className="tour-pulse absolute inset-0 rounded-[14px] ring-2 ring-accent" />
+        )}
+      </div>
+
       <div ref={bubble} role="dialog" aria-modal="false" aria-labelledby="tour-title" tabIndex={-1}
-        className="glass-thick fixed z-[61] flex flex-col gap-3 rounded-card p-4 shadow-xl outline-none transition-[left,top,bottom] duration-300 ease-out motion-reduce:transition-none"
-        style={{ ...pos, width }}>
+        className="tour-card glass-thick fixed left-0 top-0 z-[61] flex flex-col gap-3 rounded-card p-4 shadow-xl outline-none"
+        style={{
+          width,
+          transform: `translate3d(${x}px, ${y}px, 0)`,
+          ["--x" as string]: `${x}px`,
+          ["--y" as string]: `${y}px`,
+          opacity: closing || !view.w ? 0 : 1,
+        }}>
         <div className="flex items-start gap-3">
           <span className="shrink-0" aria-hidden="true">
             <Guide library={LIBRARY} state="calm" size={52} />
           </span>
-          <div className="min-w-0 flex-1">
+          <div key={i} className="tour-words min-w-0 flex-1">
             <p className="text-caption font-semibold uppercase tracking-wide text-accent-ink">
               {step.chapter}{chapterSteps.length > 1 ? ` · ${chapterSteps.indexOf(step) + 1} of ${chapterSteps.length}` : ""}
             </p>
@@ -232,11 +292,12 @@ function Overlay({ steps, onDone }: { steps: Step[]; onDone: () => void }) {
           </div>
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-fill" aria-hidden="true">
-          <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${((i + 1) / steps.length) * 100}%` }} />
+          <div className="h-full rounded-full bg-accent transition-[width] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]"
+            style={{ width: `${((i + 1) / steps.length) * 100}%` }} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex gap-3 text-footnote font-semibold">
-            <button onClick={onDone} className="text-ink-2 hover:text-ink">Skip tour</button>
+            <button onClick={close} className="text-ink-2 hover:text-ink">Skip tour</button>
             {nextChapter > 0 && chapters.length > 1 && (
               <button onClick={() => go(nextChapter)} className="text-ink-2 hover:text-ink">Skip this part</button>
             )}
