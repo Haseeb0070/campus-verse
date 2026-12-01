@@ -145,6 +145,14 @@ export interface Occurrence {
   synced_at: string | null;
 }
 
+/** One emoji's reactions to a message: how many, and who. */
+export interface Reaction {
+  emoji: string;
+  count: number;
+  user_ids: number[];
+  names: string[];
+}
+
 export interface ChatMessage {
   id: number;
   conversation_id: number;
@@ -154,6 +162,7 @@ export interface ChatMessage {
   created_at: string;
   sender: { id: number; name: string; initials: string; is_teacher: boolean };
   attachments?: StoredFileInfo[];
+  reactions?: Reaction[];
   /** Client-only: optimistic state while sending. */
   pending?: boolean;
   failed?: boolean;

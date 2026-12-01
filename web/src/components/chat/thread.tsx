@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BellIcon, ChevronLeftIcon, PaperclipIcon, SendIcon } from "@/components/icons";
 import { ApiError, apiFetch } from "@/lib/api";
-import { useChat, useConversations } from "@/lib/chat";
+import { REACTIONS, useChat, useConversations } from "@/lib/chat";
 import { courseBg, fileSize, formatDay, formatTime, tileLabel } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 import type { ChatMessage } from "@/lib/types";
@@ -39,6 +39,21 @@ export function Thread({ conversationId }: { conversationId: number }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const [picking, setPicking] = useState<number | null>(null);
+  useEffect(() => {
+    if (picking === null) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as Element).closest?.("[data-reacting]")) {
+        setPicking(null);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [picking]);
   // Only messages that arrive while the chat is open animate in; history just appears.
   const [openedAt] = useState(() => Date.now());
   const lastMarked = useRef(0);
@@ -242,6 +257,8 @@ export function Thread({ conversationId }: { conversationId: number }) {
               mine && m.id > 0 && !m.deleted && seenUpTo != null && seenUpTo >= m.id &&
               !list.slice(i + 1).some((n) => n.sender.id === me?.id && n.id > 0 && !n.deleted);
             const canDelete = !m.deleted && m.id > 0 && (mine || conversation?.is_moderator);
+            // A message request opens to reactions once it's accepted.
+            const canReact = !m.deleted && m.id > 0 && (conversation?.request_status ?? "accepted") === "accepted";
 
             return (
               <div key={m.client_id} className={grouped ? "" : "mt-2"}>
@@ -269,6 +286,14 @@ export function Thread({ conversationId }: { conversationId: number }) {
                     await chat.remove(m);
                   }}
                   onRetry={() => chat.send(m.body, m)}
+                  myId={me?.id}
+                  canReact={canReact}
+                  picking={picking === m.id}
+                  onPick={() => setPicking(picking === m.id ? null : m.id)}
+                  onReact={(emoji) => {
+                    setPicking(null);
+                    chat.react(m, emoji);
+                  }}
                 />
               </div>
             );
@@ -406,6 +431,11 @@ function MessageRow({
   onCancelDelete,
   onDelete,
   onRetry,
+  myId,
+  canReact,
+  picking,
+  onPick,
+  onReact,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -419,7 +449,15 @@ function MessageRow({
   onCancelDelete: () => void;
   onDelete: () => void;
   onRetry: () => void;
+  myId?: number;
+  canReact: boolean;
+  /** This message's reaction bar is open. */
+  picking: boolean;
+  onPick: () => void;
+  onReact: (emoji: string) => void;
 }) {
+  const reactions = m.deleted ? [] : (m.reactions ?? []);
+  const myEmoji = reactions.find((r) => myId !== undefined && r.user_ids.includes(myId))?.emoji;
   const bubble = m.deleted
     ? "bg-fill text-ink-3 italic"
     : mine
@@ -448,6 +486,19 @@ function MessageRow({
               <span className="rounded-md bg-accent/12 px-1.5 py-px text-accent-ink">Teacher</span>
             )}
           </span>
+        )}
+        {picking && (
+          <div data-reacting="" role="toolbar" aria-label="React to this message"
+            className={`react-bar glass-thick relative z-10 mb-1.5 flex gap-0.5 rounded-full p-1 shadow-lg ${mine ? "self-end" : "self-start"}`}>
+            {REACTIONS.map((emoji) => (
+              <button key={emoji} onClick={() => onReact(emoji)} aria-label={`React with ${emoji}`} aria-pressed={myEmoji === emoji}
+                className={`press grid size-9 place-items-center rounded-full text-[20px] leading-none transition-transform hover:scale-110 hover:bg-fill motion-reduce:hover:scale-100 ${
+                  myEmoji === emoji ? "bg-accent/15" : ""
+                }`}>
+                {emoji}
+              </button>
+            ))}
+          </div>
         )}
         {(m.deleted || m.body) && (
           <div
@@ -478,6 +529,25 @@ function MessageRow({
             )}
           </div>
         )}
+        {reactions.length > 0 && (
+          <div className={`relative z-[1] -mt-1 flex flex-wrap gap-1 px-1 ${mine ? "justify-end" : ""}`}>
+            {reactions.map((r) => {
+              const own = myId !== undefined && r.user_ids.includes(myId);
+              return (
+                <button key={r.emoji} onClick={() => canReact && onReact(r.emoji)} disabled={!canReact}
+                  title={r.names.join(", ")}
+                  aria-label={`${r.emoji} ${r.count}: ${r.names.join(", ")}${own ? ". Yours, select to take it off" : ""}`}
+                  aria-pressed={own}
+                  className={`reaction-chip press inline-flex h-6 items-center gap-1 rounded-full border px-1.5 text-caption font-semibold tabular-nums ${
+                    own ? "border-accent/50 bg-accent/12 text-accent-ink" : "border-divider bg-[var(--cv-surface)] text-ink-2"
+                  }`}>
+                  <span className="text-[14px] leading-none">{r.emoji}</span>
+                  {r.count}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <span className="mt-0.5 flex items-center gap-2 px-1 text-caption text-ink-3">
           {m.failed ? (
             <span className="text-danger-ink">
@@ -492,6 +562,14 @@ function MessageRow({
             <time dateTime={m.created_at}>{formatTime(m.created_at)}</time>
           )}
           {seen && <span className="font-semibold text-accent-ink">Seen</span>}
+          {canReact && (
+            <button data-reacting="" onClick={onPick} aria-expanded={picking}
+              className={`font-semibold transition-opacity focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${
+                picking ? "opacity-100 text-accent-ink" : "opacity-0"
+              }`}>
+              React
+            </button>
+          )}
           {canDelete &&
             (confirming ? (
               <span className="flex items-center gap-1.5">

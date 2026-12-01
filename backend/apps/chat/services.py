@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Case, Count, IntegerField, Prefetch, Q, Value, When
 from django.utils import timezone
 
 from apps.academic.models import Section
@@ -16,7 +16,7 @@ from apps.identity.models import User
 from apps.identity.roles import is_institution_admin
 from apps.scheduling.services import member_section_ids
 
-from .models import Conversation, ConversationMember, Message
+from .models import Conversation, ConversationMember, Message, MessageReaction
 
 logger = logging.getLogger(__name__)
 
@@ -183,13 +183,23 @@ def conversations_for(user) -> list[ConversationSummary]:
     return summaries
 
 
+def _reactions() -> Prefetch:
+    """Each message's reactions with who made them, in the order they were made."""
+    return Prefetch(
+        "reactions", queryset=MessageReaction.objects.select_related("user").order_by("id")
+    )
+
+
 def list_messages(conversation: Conversation, *, before_id: int | None = None, limit: int = 50):
     """Newest `limit` messages (older than `before_id` if given), returned oldest first."""
     limit = max(1, min(limit, 100))
     qs = (
         Message.objects.filter(conversation=conversation)
         .select_related("sender")
-        .prefetch_related("attachments")
+        .prefetch_related(
+            "attachments",
+            _reactions(),
+        )
     )
     if before_id:
         qs = qs.filter(id__lt=before_id)
@@ -522,6 +532,44 @@ def downloadable_attachment(user, file_id: int):
     if message is None or not can_access(user, message.conversation):
         return None
     return message.attachments.get(pk=file_id)
+
+
+def react(user, message: Message, emoji: str | None) -> list[dict]:
+    """Set (or, with None, clear) the person's reaction to a message, tell everyone in the
+    conversation, and return the message's reactions."""
+    from apps.core.ratelimit import limit
+
+    from .serializers import reactions_payload
+
+    conversation = message.conversation
+    if not can_access(user, conversation):
+        raise PermissionDenied("You're not in this conversation.")
+    if message.deleted_at is not None:
+        raise ValidationError("This message was deleted.")
+    if (conversation.kind == Conversation.Kind.DIRECT
+            and conversation.request_status != Conversation.Request.ACCEPTED):
+        raise PermissionDenied("Reactions open once the message request is accepted.")
+    if emoji is not None and emoji not in MessageReaction.EMOJIS:
+        raise ValidationError("Pick one of the reactions offered.")
+    limit(user, "react", per_minute=60)
+
+    with transaction.atomic():
+        if emoji is None:
+            MessageReaction.objects.filter(message=message, user=user).delete()
+        else:
+            MessageReaction.objects.update_or_create(
+                message=message, user=user,
+                defaults={"emoji": emoji, "institution_id": message.institution_id},
+            )
+        fresh = (
+            Message.objects.prefetch_related(
+                _reactions()
+            ).get(pk=message.pk)
+        )
+        reactions = reactions_payload(fresh)
+        _publish(conversation.channel, {"type": "message.reactions", "id": message.pk,
+                                        "reactions": reactions})
+    return reactions
 
 
 def delete_message(user, message: Message) -> Message:

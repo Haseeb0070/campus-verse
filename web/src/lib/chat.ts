@@ -11,7 +11,7 @@ import type { PublicationContext, Subscription } from "centrifuge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
 import { getRealtime, useRealtimeConnected } from "./realtime";
-import type { ChatMessage, Conversation, Me, MessagePage } from "./types";
+import type { ChatMessage, Conversation, Me, MessagePage, Reaction } from "./types";
 
 type Pages = InfiniteData<MessagePage, number | undefined>;
 
@@ -51,6 +51,49 @@ function upsert(qc: QueryClient, conversationId: number, message: ChatMessage) {
     }
     return { ...data, pages };
   });
+}
+
+/** The reactions on offer, in the picker's order (the server accepts only these). */
+export const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+
+function setReactions(qc: QueryClient, conversationId: number, id: number, reactions: Reaction[]) {
+  qc.setQueryData<Pages>(messagesKey(conversationId), (data) =>
+    data && {
+      ...data,
+      pages: data.pages.map((page) => ({
+        ...page,
+        messages: page.messages.map((m) => (m.id === id ? { ...m, reactions } : m)),
+      })),
+    },
+  );
+}
+
+/** What a message's reactions become when `userId` picks `emoji` (null: takes theirs off).
+ *  One per person: picking another moves it, picking the same one again takes it off. */
+export function withReaction(
+  reactions: Reaction[], userId: number, name: string, emoji: string | null,
+): Reaction[] {
+  const without = reactions
+    .map((r) => {
+      const at = r.user_ids.indexOf(userId);
+      if (at < 0) return r;
+      return {
+        ...r,
+        count: r.count - 1,
+        user_ids: r.user_ids.filter((_, i) => i !== at),
+        names: r.names.filter((_, i) => i !== at),
+      };
+    })
+    .filter((r) => r.count > 0);
+  if (!emoji) return without;
+  const existing = without.find((r) => r.emoji === emoji);
+  const next = existing
+    ? without.map((r) =>
+        r.emoji === emoji ? { ...r, count: r.count + 1, user_ids: [...r.user_ids, userId], names: [...r.names, name] } : r,
+      )
+    : [...without, { emoji, count: 1, user_ids: [userId], names: [name] }];
+  const order = (e: string) => (REACTIONS as readonly string[]).indexOf(e);
+  return next.sort((a, b) => order(a.emoji) - order(b.emoji));
 }
 
 function markDeleted(qc: QueryClient, conversationId: number, id: number) {
@@ -117,6 +160,10 @@ export function useChat(conversationId: number, me: Me | undefined) {
         if (ctx.info) return; // only the server publishes chat events; ignore anything else
         if (ctx.data?.type === "message.created") upsert(qc, conversationId, ctx.data.message);
         if (ctx.data?.type === "message.deleted") markDeleted(qc, conversationId, ctx.data.id);
+        if (ctx.data?.type === "message.reactions") {
+          setReactions(qc, conversationId, ctx.data.id, ctx.data.reactions ?? []);
+          return; // a reaction doesn't change the conversation list
+        }
         qc.invalidateQueries({ queryKey: conversationsKey });
       });
       chat.on("subscribed", (ctx) => {
@@ -243,6 +290,28 @@ export function useChat(conversationId: number, me: Me | undefined) {
     [conversationId, qc],
   );
 
+  /** React to a message (another emoji moves yours; the same one takes it off). Shown at once,
+   *  then set to what the server says; put back if it fails. */
+  const react = useCallback(
+    async (message: ChatMessage, emoji: string) => {
+      if (!me || message.id < 0) return;
+      const before = message.reactions ?? [];
+      const mineNow = before.find((r) => r.user_ids.includes(me.id))?.emoji ?? null;
+      const choice = mineNow === emoji ? null : emoji;
+      setReactions(qc, conversationId, message.id, withReaction(before, me.id, me.preferred_name || me.first_name || me.full_name, choice));
+      try {
+        const res = await apiFetch<{ reactions: Reaction[] }>(`/api/chat/messages/${message.id}/reaction`, {
+          method: "POST",
+          body: JSON.stringify({ emoji: choice }),
+        });
+        setReactions(qc, conversationId, message.id, res.reactions);
+      } catch {
+        setReactions(qc, conversationId, message.id, before);
+      }
+    },
+    [conversationId, me, qc],
+  );
+
   const markRead = useCallback(
     async (messageId: number) => {
       await apiFetch(`/api/chat/conversations/${conversationId}/read`, {
@@ -269,5 +338,5 @@ export function useChat(conversationId: number, me: Me | undefined) {
   const known = new Set(fetched.map((m) => m.client_id));
   const list = [...fetched, ...outbox.filter((m) => !known.has(m.client_id))];
 
-  return { messages, list, send, remove, markRead, notifyTyping, typists, online, live };
+  return { messages, list, send, remove, react, markRead, notifyTyping, typists, online, live };
 }

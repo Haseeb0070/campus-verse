@@ -32,6 +32,22 @@ class AttachmentOut(Schema):
     content_type: str
 
 
+class ReactionOut(Schema):
+    emoji: str
+    count: int
+    user_ids: list[int]
+    names: list[str]
+
+
+class ReactIn(Schema):
+    #: One of the offered reactions, or null to take yours off.
+    emoji: str | None = None
+
+
+class ReactionsOut(Schema):
+    reactions: list[ReactionOut]
+
+
 class MessageOut(Schema):
     id: int
     conversation_id: int
@@ -41,6 +57,7 @@ class MessageOut(Schema):
     created_at: datetime
     sender: SenderOut
     attachments: list[AttachmentOut] = []
+    reactions: list[ReactionOut] = []
 
 
 class PersonOut(Schema):
@@ -139,7 +156,9 @@ def _summary_out(s: services.ConversationSummary, user) -> dict:
         "color": course.color if course else None,
         "unread": s.unread,
         "is_moderator": s.is_moderator,
-        "last_message": message_payload(s.last_message, teachers) if s.last_message else None,
+        "last_message": (
+            message_payload(s.last_message, teachers, reactions=False) if s.last_message else None
+        ),
         "last_message_at": conv.last_message_at,
         "request_status": conv.request_status,
         "requested_by_me": conv.requested_by_id == user.pk,
@@ -261,6 +280,21 @@ def mark_read(request, conversation_id: int, payload: ReadIn):
     except ValidationError as err:
         raise HttpError(422, err.messages[0]) from None
     return Status(204, None)
+
+
+@router.post("/messages/{message_id}/reaction", response=ReactionsOut)
+def react(request, message_id: int, payload: ReactIn):
+    """Set your reaction to a message (one per person; another one swaps it), or clear it."""
+    message = Message.objects.select_related("conversation").filter(pk=message_id).first()
+    if message is None or not services.can_access(request.user, message.conversation):
+        raise HttpError(404, "Message not found")
+    try:
+        reactions = services.react(request.user, message, payload.emoji)
+    except PermissionDenied as err:
+        raise HttpError(403, str(err)) from None
+    except ValidationError as err:
+        raise HttpError(422, err.messages[0]) from None
+    return {"reactions": reactions}
 
 
 @router.delete("/messages/{message_id}", response={204: None})

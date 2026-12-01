@@ -108,3 +108,22 @@ class Message(InstitutionScopedModel):
 
     def __str__(self):
         return f"Message {self.pk} in {self.conversation_id}"
+
+
+class MessageReaction(InstitutionScopedModel):
+    """One person's reaction to a message: one of a short fixed set, one per person per message
+    (picking another swaps it, as in most messaging apps)."""
+
+    EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    emoji = models.CharField(max_length=16)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["message", "user"], name="uniq_reaction_per_person")
+        ]
+
+    def __str__(self):
+        return f"{self.emoji} on {self.message_id}"

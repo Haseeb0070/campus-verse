@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -9,24 +10,26 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { changeOf, isOff, place } from "@/components/classes";
 import { conversationAvatar } from "@/components/conversations";
+import { Sheet } from "@/components/form";
 import { Icon } from "@/components/Icon";
 import { StackHeader } from "@/components/StackHeader";
 import { ChatVerse, PEEK } from "@/components/verse/ChatVerse";
 import { Avatar, Button, Failed, IconButton, Press, Skeleton, T } from "@/components/ui";
 import { apiFetch, errorDetail, type UploadFile } from "@/lib/api";
-import { useChat, useConversation } from "@/lib/chat";
+import { REACTIONS, useChat, useConversation } from "@/lib/chat";
 import { useNow } from "@/lib/now";
 import { openFile, pickFiles } from "@/lib/files";
 import { fileSize, formatDay, formatTime, todayIn } from "@/lib/format";
 import { useMe, useTimetable } from "@/lib/queries";
-import type { ChatMessage, Conversation, StoredFileInfo } from "@/lib/types";
+import type { ChatMessage, Conversation, Reaction, StoredFileInfo } from "@/lib/types";
 import { font, radius, useTheme } from "@/theme";
 
 export default function Thread() {
@@ -39,6 +42,8 @@ export default function Thread() {
   const conv = useConversation(conversationId);
   const chat = useChat(conversationId, me);
   const qc = useQueryClient();
+  // The message whose reactions-and-delete sheet is open (long press).
+  const [acting, setActing] = useState<ChatMessage | null>(null);
 
   const c = conv.data;
   const avatar = c ? conversationAvatar(c) : null;
@@ -130,7 +135,8 @@ export default function Thread() {
           tz={tz}
           conv={c}
           onRetry={(m) => chat.send(m.body, m)}
-          onDelete={chat.remove}
+          onActions={setActing}
+          onReact={(m, emoji) => chat.react(m, emoji)}
           onLoadOlder={() => chat.messages.hasNextPage && !chat.messages.isFetchingNextPage && chat.messages.fetchNextPage()}
           loadingOlder={chat.messages.isFetchingNextPage}
           reserve={verseOn ? PEEK : 0}
@@ -179,6 +185,15 @@ export default function Thread() {
         />
         </View>
       )}
+      <MessageActions
+        m={acting}
+        meId={me?.id}
+        canReact={!!acting && !acting.deleted && acting.id > 0 && (c?.request_status ?? "accepted") === "accepted"}
+        canDelete={!!acting && !acting.deleted && acting.id > 0 && (acting.sender.id === me?.id || !!c?.is_moderator)}
+        onClose={() => setActing(null)}
+        onReact={(m, emoji) => chat.react(m, emoji)}
+        onDelete={chat.remove}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -226,7 +241,8 @@ function Messages({
   tz,
   conv,
   onRetry,
-  onDelete,
+  onActions,
+  onReact,
   onLoadOlder,
   loadingOlder,
   reserve,
@@ -237,7 +253,9 @@ function Messages({
   tz?: string;
   conv?: Conversation;
   onRetry: (m: ChatMessage) => void;
-  onDelete: (m: ChatMessage) => Promise<void>;
+  /** Long press: react, or delete. */
+  onActions: (m: ChatMessage) => void;
+  onReact: (m: ChatMessage, emoji: string) => void;
   onLoadOlder: () => void;
   loadingOlder: boolean;
   /** Room kept under the newest message for Verse, so it never sits over one. */
@@ -316,8 +334,11 @@ function Messages({
             last={item.last}
             tz={tz}
             canModerate={!!conv?.is_moderator}
+            canReact={(conv?.request_status ?? "accepted") === "accepted"}
+            meId={meId}
             onRetry={onRetry}
-            onDelete={onDelete}
+            onActions={onActions}
+            onReact={onReact}
           />
         )
       }
@@ -343,8 +364,11 @@ function Bubble({
   last,
   tz,
   canModerate,
+  canReact: reactable,
+  meId,
   onRetry,
-  onDelete,
+  onActions,
+  onReact,
 }: {
   m: ChatMessage;
   mine: boolean;
@@ -354,25 +378,27 @@ function Bubble({
   last: boolean;
   tz?: string;
   canModerate: boolean;
+  /** A message request opens to reactions once it's accepted. */
+  canReact: boolean;
+  meId?: number;
   onRetry: (m: ChatMessage) => void;
-  onDelete: (m: ChatMessage) => Promise<void>;
+  onActions: (m: ChatMessage) => void;
+  onReact: (m: ChatMessage, emoji: string) => void;
 }) {
   const p = useTheme();
   const time = formatTime(m.created_at, tz);
   const canDelete = !m.deleted && m.id > 0 && (mine || canModerate);
+  const canReact = reactable && !m.deleted && m.id > 0;
+  const hint = canReact ? "Long press to react" + (canDelete ? " or delete" : "") : canDelete ? "Long press to delete" : undefined;
 
   function longPress() {
-    if (!canDelete) return;
-    const go = () => onDelete(m).catch((err) => Alert.alert("Couldn't delete", errorDetail(err, "Try again.")));
-    if (Platform.OS === "web") {
-      if (globalThis.confirm?.("Delete this message for everyone?")) go();
-      return;
-    }
-    Alert.alert("Delete this message?", "It's removed for everyone in the chat.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: go },
-    ]);
+    if (!canDelete && !canReact) return;
+    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    onActions(m);
   }
+  const chips = m.deleted ? null : (
+    <Reactions list={m.reactions ?? []} meId={meId} mine={mine} enabled={canReact} onPick={(e) => onReact(m, e)} />
+  );
 
   const shape = mine
     ? { borderTopLeftRadius: 18, borderBottomLeftRadius: 18, borderTopRightRadius: first ? 18 : 6, borderBottomRightRadius: 6 }
@@ -402,7 +428,7 @@ function Bubble({
       <Animated.View entering={m.pending ? FadeInDown.springify().damping(20) : undefined} style={{ alignItems: "flex-end", marginTop: first ? 10 : 3 }}>
         <Pressable
           accessibilityLabel={label}
-          accessibilityHint={m.failed ? "Tap to send again" : canDelete ? "Long press to delete" : undefined}
+          accessibilityHint={m.failed ? "Tap to send again" : hint}
           onLongPress={longPress}
           onPress={m.failed ? () => onRetry(m) : undefined}
           style={[
@@ -413,6 +439,7 @@ function Bubble({
         >
           {body}
         </Pressable>
+        {chips}
         {last || seen || m.failed || m.pending ? (
           <T variant="caption" tone={m.failed ? "danger" : "ink3"} style={{ marginTop: 4, fontWeight: "400" }}>
             {m.failed ? "Not sent · tap to try again" : m.pending ? "Sending…" : time}
@@ -446,7 +473,7 @@ function Bubble({
         ) : null}
         <Pressable
           accessibilityLabel={label}
-          accessibilityHint={canDelete ? "Long press to delete" : undefined}
+          accessibilityHint={hint}
           onLongPress={longPress}
           style={[
             { paddingHorizontal: 14, paddingVertical: 10, gap: 6, backgroundColor: p.surface, borderWidth: 1, borderColor: p.line },
@@ -455,8 +482,147 @@ function Bubble({
         >
           {body}
         </Pressable>
+        {chips}
       </View>
     </View>
+  );
+}
+
+/** A message's reactions as small chips under it: tap one to add yours (or move yours to it);
+ *  tap yours to take it off. */
+function Reactions({
+  list,
+  meId,
+  mine,
+  enabled,
+  onPick,
+}: {
+  list: Reaction[];
+  meId?: number;
+  mine: boolean;
+  enabled: boolean;
+  onPick: (emoji: string) => void;
+}) {
+  const p = useTheme();
+  if (!list.length) return null;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2, justifyContent: mine ? "flex-end" : "flex-start" }}>
+      {list.map((r) => {
+        const own = meId !== undefined && r.user_ids.includes(meId);
+        return (
+          <Animated.View key={r.emoji} entering={ZoomIn.springify().damping(14).stiffness(260)}>
+            <Press
+              accessibilityRole="button"
+              accessibilityState={{ selected: own, disabled: !enabled }}
+              accessibilityLabel={`${r.emoji} ${r.count}: ${r.names.join(", ")}`}
+              accessibilityHint={enabled ? (own ? "Takes your reaction off" : "Reacts the same") : undefined}
+              disabled={!enabled}
+              scaleTo={0.9}
+              onPress={() => {
+                if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
+                onPick(r.emoji);
+              }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                height: 26,
+                paddingHorizontal: 8,
+                borderRadius: 13,
+                borderWidth: 1,
+                borderColor: own ? p.accent : p.line,
+                backgroundColor: own ? p.accentSoft : p.surface,
+              }}
+            >
+              <Text style={{ fontSize: 14 }}>{r.emoji}</Text>
+              <T variant="caption" tone={own ? "accentInk" : "ink2"} style={{ fontVariant: ["tabular-nums"] }}>
+                {r.count}
+              </T>
+            </Press>
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Long press on a message: a row of reactions to pick from and, for a message you may remove,
+ *  Delete. */
+function MessageActions({
+  m,
+  meId,
+  canReact,
+  canDelete,
+  onClose,
+  onReact,
+  onDelete,
+}: {
+  m: ChatMessage | null;
+  meId?: number;
+  canReact: boolean;
+  canDelete: boolean;
+  onClose: () => void;
+  onReact: (m: ChatMessage, emoji: string) => void;
+  onDelete: (m: ChatMessage) => Promise<void>;
+}) {
+  const p = useTheme();
+  const mineNow = m?.reactions?.find((r) => meId !== undefined && r.user_ids.includes(meId))?.emoji;
+
+  function remove() {
+    if (!m) return;
+    const target = m;
+    const go = () => onDelete(target).catch((err) => Alert.alert("Couldn't delete", errorDetail(err, "Try again.")));
+    onClose();
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.("Delete this message for everyone?")) go();
+      return;
+    }
+    Alert.alert("Delete this message?", "It's removed for everyone in the chat.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: go },
+    ]);
+  }
+
+  return (
+    <Sheet visible={m !== null} onClose={onClose} title={canReact ? "React" : "Message"}>
+      {m && canReact ? (
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          {REACTIONS.map((emoji, i) => (
+            <Animated.View key={emoji} entering={ZoomIn.delay(i * 30).springify().damping(13).stiffness(240)}>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={`React with ${emoji}`}
+                accessibilityState={{ selected: mineNow === emoji }}
+                scaleTo={0.85}
+                onPress={() => {
+                  if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  onReact(m, emoji);
+                  onClose();
+                }}
+                style={{
+                  width: 50,
+                  height: 50,
+                  borderRadius: 25,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: mineNow === emoji ? p.accentSoft : p.fill,
+                  borderWidth: mineNow === emoji ? 2 : 0,
+                  borderColor: p.accent,
+                }}
+              >
+                <Text style={{ fontSize: 26 }}>{emoji}</Text>
+              </Press>
+            </Animated.View>
+          ))}
+        </View>
+      ) : null}
+      {m && canReact && mineNow ? (
+        <T variant="caption" tone="ink3" style={{ textAlign: "center", fontWeight: "400" }}>
+          Tap {mineNow} again to take it off.
+        </T>
+      ) : null}
+      {m && canDelete ? <Button label="Delete message" variant="danger" onPress={remove} /> : null}
+    </Sheet>
   );
 }
 
