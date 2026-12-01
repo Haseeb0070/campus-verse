@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChipGroup } from "@/components/chip-group";
 import { TimeSelect } from "@/components/date-picker";
-import { DaysOff } from "@/components/manage/days-off";
 import { PageTitle } from "@/components/page-title";
 import { Select } from "@/components/select";
 import { ApiError, apiFetch, errorDetail } from "@/lib/api";
@@ -88,7 +87,6 @@ export default function TimetablePage() {
       </header>
 
       {message && <p role="status" className="glass rounded-row px-4 py-3 text-footnote text-success-ink">{message}</p>}
-      <DaysOff />
       {week.isPending && <p className="text-body text-ink-2">Loading…</p>}
       {week.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(week.error, "Couldn't load the timetable.")}</p>}
 

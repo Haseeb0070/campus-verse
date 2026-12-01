@@ -7,7 +7,10 @@ from zoneinfo import ZoneInfo
 import pytest
 from django.core.exceptions import ValidationError
 
+from apps.academic.models import Course, CourseOffering, Department, Section
+from apps.enrollment.models import SectionEnrollment
 from apps.governance.models import AuditLog
+from apps.identity.models import RoleAssignment
 from apps.notices.models import Notice
 from apps.scheduling.models import ClassMeeting, Room, ScheduleChange
 from apps.scheduling.reminders import send_lecture_reminders
@@ -98,3 +101,64 @@ def test_bad_input(client, campus):
     assert add(client, ends_on="2026-11-01").status_code == 422
     assert add(client, ends_on="2027-06-01").status_code == 422
     assert add(client, cohort_ids=[999999]).status_code == 422
+
+
+@pytest.fixture
+def maths(campus):
+    """A second department with its own class on Thursday."""
+    dept = Department.objects.create(institution=campus.inst, name="Mathematics", code="MA")
+    course = Course.objects.create(institution=campus.inst, department=dept, code="MA-101",
+                                   title="Calculus")
+    offering = CourseOffering.objects.create(institution=campus.inst, course=course,
+                                             term=campus.term)
+    section = Section.objects.create(institution=campus.inst, offering=offering, code="3B",
+                                     cohort=campus.c3b)
+    ClassMeeting.objects.create(institution=campus.inst, section=section, weekday=3,
+                                starts_at=time(12, 0), ends_at=time(13, 0))
+    SectionEnrollment.objects.create(institution=campus.inst, section=section,
+                                     student=campus.ayesha)
+    return dept
+
+
+def test_a_coordinator_sets_days_off_for_their_department_only(client, campus, week, maths):
+    RoleAssignment.objects.create(institution=campus.inst, user=campus.teacher,
+                                  role="department_coordinator", department=maths)
+    client.force_login(campus.teacher)
+    opts = client.get(f"{URL}/options").json()
+    assert opts["whole_college"] is False
+    assert [d["name"] for d in opts["departments"]] == ["Mathematics"]
+    # Their department by default; never the whole college or another department.
+    r = add(client, reason="Maths week")
+    assert r.status_code == 201 and r.json()["department"] == "Mathematics"
+    cs = Department.objects.get(code="CS")
+    assert add(client, department_id=cs.pk).status_code == 403
+
+    week_for_ayesha = occurrences(campus.ayesha, THURSDAY, 1)
+    assert {(o.course_code, o.day_off) for o in week_for_ayesha} == {
+        ("CS-301", False), ("MA-101", True)}
+    # Only the Maths department was told.
+    assert Notice.objects.get().targets.filter(scope_type="department",
+                                               scope_id=maths.pk).exists()
+
+    # They see the college's days off but can't remove them; they can remove their own.
+    client.force_login(campus.admin)
+    college = add(client, starts_on="2026-11-20", ends_on="2026-11-20").json()
+    client.force_login(campus.teacher)
+    mine = {d["reason"]: d for d in client.get(URL).json()}
+    assert mine["Mid-term exams"]["can_remove"] is False
+    assert mine["Maths week"]["can_remove"] is True
+    assert client.delete(f"{URL}/{college['id']}").status_code == 403
+    assert client.delete(f"{URL}/{mine['Maths week']['id']}").status_code == 204
+
+
+def test_an_admin_can_set_one_department(client, campus, week, maths):
+    client.force_login(campus.admin)
+    assert add(client, department_id=maths.pk).status_code == 201
+    assert {(o.course_code, o.day_off) for o in occurrences(campus.ayesha, THURSDAY, 1)} == {
+        ("CS-301", False), ("MA-101", True)}
+
+
+def test_people_without_the_role_cant_set_days_off(client, campus):
+    client.force_login(campus.teacher)
+    assert client.get(f"{URL}/options").status_code == 403
+    assert add(client).status_code == 403

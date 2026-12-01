@@ -146,6 +146,7 @@ class DayOffIn(Schema):
     starts_on: date
     ends_on: date
     reason: str
+    department_id: int | None = None
     cohort_ids: list[int] = []
     notify: bool = True
 
@@ -157,49 +158,61 @@ class DayOffOut(Schema):
     reason: str
     classes: list[str]
     cohort_ids: list[int]
+    department: str | None
     created_by: str | None
+    can_remove: bool
 
 
 class ClassOptionOut(Schema):
     id: int
     label: str
+    department_id: int | None
 
 
-def _day_off_out(off) -> dict:
+class DepartmentOptionOut(Schema):
+    id: int
+    name: str
+
+
+class DayOffOptionsOut(Schema):
+    whole_college: bool
+    departments: list[DepartmentOptionOut]
+    classes: list[ClassOptionOut]
+
+
+def _day_off_out(off, user) -> dict:
+    from apps.scheduling import days_off as service
+
     cohorts = list(off.cohorts.all())
     return {"id": off.pk, "starts_on": off.starts_on, "ends_on": off.ends_on, "reason": off.reason,
             "classes": [c.label for c in cohorts], "cohort_ids": [c.pk for c in cohorts],
+            "department": off.department.name if off.department_id else None,
             "created_by": (off.created_by.get_full_name() or off.created_by.email)
-            if off.created_by else None}
+            if off.created_by else None,
+            "can_remove": service.can_remove(user, off)}
 
 
 @router.get("/days-off", response={200: list[DayOffOut], 403: ErrorOut})
 def days_off(request):
     from apps.scheduling import days_off as service
 
-    return _call(lambda: [_day_off_out(o) for o in service.upcoming(request.user)])
+    return _call(lambda: [_day_off_out(o, request.user) for o in service.upcoming(request.user)])
 
 
-@router.get("/days-off/classes", response={200: list[ClassOptionOut], 403: ErrorOut})
-def day_off_classes(request):
-    """The classes a day off can be limited to."""
-    from apps.academic.models import Cohort
-    from apps.administration.people import require_admin
+@router.get("/days-off/options", response={200: DayOffOptionsOut, 403: ErrorOut})
+def day_off_options(request):
+    """What this person may set days off for: the whole college (admins), departments, classes."""
+    from apps.scheduling import days_off as service
 
-    def go():
-        require_admin(request.user)
-        cohorts = Cohort.objects.filter(institution_id=request.user.institution_id,
-                                        status=Cohort.Status.ACTIVE).select_related("program")
-        return sorted(({"id": c.pk, "label": c.label} for c in cohorts), key=lambda c: c["label"])
-
-    return _call(go)
+    return _call(lambda: service.options(request.user))
 
 
 @router.post("/days-off", response={201: DayOffOut, 403: ErrorOut, 422: ErrorOut})
 def add_days_off(request, payload: DayOffIn):
     from apps.scheduling import days_off as service
 
-    return _call(lambda: Status(201, _day_off_out(service.add(request.user, **payload.dict()))))
+    return _call(lambda: Status(201, _day_off_out(service.add(request.user, **payload.dict()),
+                                                  request.user)))
 
 
 @router.delete("/days-off/{int:day_off_id}", response={204: None, 403: ErrorOut, 404: ErrorOut})

@@ -140,7 +140,8 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
                         change.new_date, change.new_starts_at or meeting.starts_at, tzinfo=tz
                     )
             off = next((d for d in days_off if d.institution_id == meeting.institution_id
-                        and d.covers(day, meeting.section.cohort_id)), None)
+                        and d.covers(day, meeting.section.cohort_id,
+                                     meeting.section.offering.course.department_id)), None)
             if off is not None:
                 occ.status, occ.note, occ.day_off, occ.change_id = (
                     "cancelled", f"No classes: {off.reason}", True, None)
@@ -247,7 +248,8 @@ def day_off_for(meeting: ClassMeeting, day: date) -> NoClassDay | None:
     for off in (NoClassDay.objects.filter(institution_id=meeting.institution_id,
                                           starts_on__lte=day, ends_on__gte=day)
                 .prefetch_related("cohorts")):
-        if off.covers(day, meeting.section.cohort_id):
+        section = meeting.section
+        if off.covers(day, section.cohort_id, section.offering.course.department_id):
             return off
     return None
 

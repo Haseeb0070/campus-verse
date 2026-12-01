@@ -16,7 +16,8 @@ export default function ManageLayout({ children }: { children: React.ReactNode }
   // report, nothing else here.
   const allowed =
     admin ||
-    (coordinator && (pathname.startsWith("/manage/academic") || pathname.startsWith("/manage/department")));
+    (coordinator && (pathname.startsWith("/manage/academic") || pathname.startsWith("/manage/department")
+      || pathname.startsWith("/manage/days-off")));
   if (!allowed) {
     return (
       <div className="glass mx-auto max-w-xl rounded-card p-6">

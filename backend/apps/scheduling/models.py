@@ -127,14 +127,18 @@ class LateNotice(InstitutionScopedModel):
 
 
 class NoClassDay(InstitutionScopedModel):
-    """Days with no classes (exams, a holiday, an event), set by the college's admins: a single
-    date or a range, for the whole college or only some classes (cohorts). Classes on those days
-    show as off with the reason, reminders aren't sent, and nobody can move a class into them."""
+    """Days with no classes (exams, a holiday, an event): a single date or a range, for the whole
+    college (admins), one department (its coordinators, or admins) or only some classes. Classes
+    on those days show as off with the reason, reminders aren't sent, and nothing about them can
+    be changed, nor a class moved into them."""
 
     starts_on = models.DateField()
     ends_on = models.DateField()
     reason = models.CharField(max_length=120)
-    # Empty: the whole college.
+    # Neither: the whole college. A department: its subjects' classes. Classes (cohorts): only
+    # those (a coordinator's are inside their department, which is set too).
+    department = models.ForeignKey("academic.Department", null=True, blank=True,
+                                   on_delete=models.CASCADE, related_name="+")
     cohorts = models.ManyToManyField("academic.Cohort", blank=True, related_name="+")
     # The notice that told everyone, withdrawn if the days are removed.
     notice = models.ForeignKey("notices.Notice", null=True, blank=True,
@@ -153,8 +157,11 @@ class NoClassDay(InstitutionScopedModel):
     def __str__(self):
         return f"{self.starts_on}–{self.ends_on}: {self.reason}"
 
-    def covers(self, day, cohort_id) -> bool:
+    def covers(self, day, cohort_id, department_id) -> bool:
+        """Whether a class of this cohort, in a subject of this department, is off that day."""
         if not self.starts_on <= day <= self.ends_on:
             return False
         ids = {c.pk for c in self.cohorts.all()}
-        return not ids or cohort_id in ids
+        if ids:
+            return cohort_id in ids
+        return self.department_id is None or self.department_id == department_id

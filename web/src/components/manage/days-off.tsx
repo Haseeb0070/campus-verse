@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { DatePicker, todayIso } from "@/components/date-picker";
+import { Select } from "@/components/select";
 import { Switch } from "@/components/switch";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { formatDay } from "@/lib/format";
@@ -12,10 +13,18 @@ interface DayOff {
   starts_on: string;
   ends_on: string;
   reason: string;
-  /** Empty: the whole college. */
+  /** Neither classes nor a department: the whole college. */
   classes: string[];
   cohort_ids: number[];
+  department: string | null;
   created_by: string | null;
+  can_remove: boolean;
+}
+
+interface Options {
+  whole_college: boolean;
+  departments: { id: number; name: string }[];
+  classes: { id: number; label: string; department_id: number | null }[];
 }
 
 const KEY = ["manage", "timetable", "days-off"];
@@ -92,10 +101,12 @@ function DayOffRow({ day: d, past, onRemove }: { day: DayOff; past: boolean; onR
       <span className="min-w-0 flex-1">
         <span className="block text-body font-semibold">{span(d)}{past ? " (over)" : ""}</span>
         <span className="block text-footnote text-ink-2">
-          {d.reason} · {d.classes.length ? d.classes.join(", ") : "Whole college"}
+          {d.reason} · {d.classes.length ? d.classes.join(", ") : d.department ?? "Whole college"}
         </span>
       </span>
-      {confirm ? (
+      {!d.can_remove ? (
+        <span className="text-caption text-ink-3">Set by an admin</span>
+      ) : confirm ? (
         <span className="flex items-center gap-2">
           <span className="text-footnote text-ink-2">Classes back on?</span>
           <button onClick={onRemove} className="press h-8 rounded-full bg-danger px-3 text-footnote font-semibold text-white">Remove</button>
@@ -111,15 +122,22 @@ function DayOffRow({ day: d, past, onRemove }: { day: DayOff; past: boolean; onR
 
 function AddDaysOff({ onDone }: { onDone: (message?: string) => void }) {
   const queryClient = useQueryClient();
-  const classes = useQuery({
-    queryKey: [...KEY, "classes"],
-    queryFn: () => apiFetch<{ id: number; label: string }[]>("/api/manage/timetable/days-off/classes"),
+  const options = useQuery({
+    queryKey: [...KEY, "options"],
+    queryFn: () => apiFetch<Options>("/api/manage/timetable/days-off/options"),
   });
+  const opts = options.data;
   const [from, setFrom] = useState(todayIso());
   const [to, setTo] = useState(todayIso());
   const [reason, setReason] = useState("");
-  const [whole, setWhole] = useState(true);
+  // "college", a department, or chosen classes. Coordinators start on their department.
+  const [scope, setScope] = useState<"college" | "department" | "classes">("college");
+  const [departmentId, setDepartmentId] = useState("");
   const [picked, setPicked] = useState<number[]>([]);
+  const effectiveScope = opts && !opts.whole_college && scope === "college" ? "department" : scope;
+  const department = departmentId || (opts?.departments.length === 1 ? String(opts.departments[0].id) : "");
+  const classChoices = (opts?.classes ?? []).filter(
+    (c) => opts?.whole_college || !department || c.department_id === Number(department));
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,13 +146,18 @@ function AddDaysOff({ onDone }: { onDone: (message?: string) => void }) {
     e.preventDefault();
     if (!reason.trim()) return setError("Say why there are no classes.");
     if (to < from) return setError("The last day can't be before the first.");
-    if (!whole && picked.length === 0) return setError("Choose at least one class, or the whole college.");
+    if (effectiveScope === "classes" && picked.length === 0) return setError("Choose at least one class.");
+    if (effectiveScope === "department" && !department) return setError("Choose the department.");
     setBusy(true);
     setError(null);
     try {
       await apiFetch("/api/manage/timetable/days-off", {
         method: "POST",
-        body: JSON.stringify({ starts_on: from, ends_on: to, reason, cohort_ids: whole ? [] : picked, notify }),
+        body: JSON.stringify({
+          starts_on: from, ends_on: to, reason, notify,
+          department_id: effectiveScope === "department" ? Number(department) : null,
+          cohort_ids: effectiveScope === "classes" ? picked : [],
+        }),
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: KEY }),
@@ -177,17 +200,26 @@ function AddDaysOff({ onDone }: { onDone: (message?: string) => void }) {
       </div>
       <div className="flex flex-col gap-2">
         <span className="text-footnote font-semibold text-ink-2">Which classes</span>
-        <span role="radiogroup" aria-label="Which classes" className="flex gap-1.5">
-          {([[true, "Whole college"], [false, "Only some classes"]] as const).map(([value, text]) => (
-            <button key={text} type="button" role="radio" aria-checked={whole === value} onClick={() => setWhole(value)}
-              className={`press h-9 rounded-full px-3.5 text-footnote font-semibold ${whole === value ? "bg-accent text-on-accent" : "bg-fill-strong"}`}>
+        <span role="radiogroup" aria-label="Which classes" className="flex flex-wrap gap-1.5">
+          {([
+            ...(opts?.whole_college ? [["college", "Whole college"] as const] : []),
+            ["department", opts && !opts.whole_college && opts.departments.length === 1 ? opts.departments[0].name : "A department"] as const,
+            ["classes", "Only some classes"] as const,
+          ]).map(([value, text]) => (
+            <button key={value} type="button" role="radio" aria-checked={effectiveScope === value} onClick={() => setScope(value)}
+              className={`press h-9 rounded-full px-3.5 text-footnote font-semibold ${effectiveScope === value ? "bg-accent text-on-accent" : "bg-fill-strong"}`}>
               {text}
             </button>
           ))}
         </span>
-        {!whole && (
+        {effectiveScope !== "college" && (opts?.departments.length ?? 0) > 1 && (
+          <Select value={department} onChange={(v) => { setDepartmentId(v); setPicked([]); }} label="Department" className={field}
+            placeholder="Choose the department"
+            options={(opts?.departments ?? []).map((d) => ({ value: String(d.id), label: d.name }))} />
+        )}
+        {effectiveScope === "classes" && (
           <span className="flex flex-wrap gap-1.5" aria-label="Classes">
-            {(classes.data ?? []).map((c) => {
+            {classChoices.map((c) => {
               const on = picked.includes(c.id);
               return (
                 <button key={c.id} type="button" aria-pressed={on}
@@ -197,7 +229,7 @@ function AddDaysOff({ onDone }: { onDone: (message?: string) => void }) {
                 </button>
               );
             })}
-            {classes.data?.length === 0 && <span className="text-footnote text-ink-3">No classes set up yet.</span>}
+            {opts && classChoices.length === 0 && <span className="text-footnote text-ink-3">No classes here yet.</span>}
           </span>
         )}
       </div>
