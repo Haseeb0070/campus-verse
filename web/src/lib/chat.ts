@@ -11,7 +11,7 @@ import type { PublicationContext, Subscription } from "centrifuge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
 import { getRealtime, useRealtimeConnected } from "./realtime";
-import type { ChatMessage, Conversation, Me, MessagePage, Reaction } from "./types";
+import type { ChatMessage, Conversation, Me, MessagePage, Reaction, ReplyQuote } from "./types";
 
 type Pages = InfiniteData<MessagePage, number | undefined>;
 
@@ -115,6 +115,18 @@ export interface Typist {
 
 /** Messages for one conversation: history from the API, live updates from Centrifugo, and a
  *  polling fallback while the live connection is down. */
+/** How a message shows quoted above a reply to it. */
+export function quoteOf(m: ChatMessage): ReplyQuote {
+  return {
+    id: m.id,
+    sender_id: m.sender.id,
+    sender_name: m.sender.name,
+    body: m.body.length > 160 ? `${m.body.slice(0, 159)}…` : m.body,
+    deleted: m.deleted,
+    has_files: (m.attachments?.length ?? 0) > 0,
+  };
+}
+
 export function useChat(conversationId: number, me: Me | undefined) {
   const qc = useQueryClient();
   const live = useRealtimeConnected();
@@ -231,7 +243,7 @@ export function useChat(conversationId: number, me: Me | undefined) {
   }, []);
 
   const send = useCallback(
-    async (body: string, retryOf?: ChatMessage, files: File[] = []) => {
+    async (body: string, retryOf?: ChatMessage, files: File[] = [], replyTo?: ChatMessage | null) => {
       if (!me) return;
       const optimistic: ChatMessage = retryOf
         ? { ...retryOf, pending: true, failed: false }
@@ -249,6 +261,7 @@ export function useChat(conversationId: number, me: Me | undefined) {
               is_teacher: false,
             },
             attachments: files.map((f, i) => ({ id: -(i + 1), name: f.name, size: f.size, content_type: f.type })),
+            reply_to: replyTo ? quoteOf(replyTo) : null,
             pending: true,
           };
       if (!retryOf && files.length) filesFor.current.set(optimistic.client_id, files);
@@ -260,6 +273,7 @@ export function useChat(conversationId: number, me: Me | undefined) {
           const form = new FormData();
           form.append("client_id", optimistic.client_id);
           form.append("body", optimistic.body);
+          if (optimistic.reply_to) form.append("reply_to", String(optimistic.reply_to.id));
           toSend.forEach((f) => form.append("files", f));
           saved = await apiFetch<ChatMessage>(`/api/chat/conversations/${conversationId}/attachments`, {
             method: "POST",
@@ -268,7 +282,11 @@ export function useChat(conversationId: number, me: Me | undefined) {
         } else {
           saved = await apiFetch<ChatMessage>(`/api/chat/conversations/${conversationId}/messages`, {
             method: "POST",
-            body: JSON.stringify({ body: optimistic.body, client_id: optimistic.client_id }),
+            body: JSON.stringify({
+              body: optimistic.body,
+              client_id: optimistic.client_id,
+              reply_to: optimistic.reply_to?.id ?? null,
+            }),
           });
         }
         filesFor.current.delete(optimistic.client_id);

@@ -119,7 +119,7 @@ export function NewMessageButton() {
                   setQ(e.target.value);
                   setActive(0);
                 }}
-                placeholder="Search classmates, teachers, staff"
+                placeholder="Search your sections, department staff, admins"
                 className="h-10 w-full rounded-control border border-transparent bg-fill px-3 text-body outline-none focus:border-accent"
               />
             </label>
@@ -143,7 +143,7 @@ export function NewMessageButton() {
             {people.isSuccess && list.length === 0 && (
               <p className="p-3 text-footnote text-ink-2">
                 {!debounced
-                  ? "You can message people you share a class with, and staff."
+                  ? "You can message people in your sections, your department's staff, and admins."
                   : isMe(debounced)
                     ? "That's you. You can't message yourself."
                     : "Nobody matches."}

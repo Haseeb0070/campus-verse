@@ -14,7 +14,17 @@ import {
   TextInput,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown, ZoomIn } from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  ZoomIn,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { changeOf, isOff, place } from "@/components/classes";
 import { conversationAvatar } from "@/components/conversations";
@@ -24,12 +34,12 @@ import { StackHeader } from "@/components/StackHeader";
 import { ChatVerse, PEEK } from "@/components/verse/ChatVerse";
 import { Avatar, Button, Failed, IconButton, Press, Skeleton, T } from "@/components/ui";
 import { apiFetch, errorDetail, type UploadFile } from "@/lib/api";
-import { REACTIONS, useChat, useConversation } from "@/lib/chat";
+import { deleteChat, quoteOf, REACTIONS, setBlocked, useChat, useConversation } from "@/lib/chat";
 import { useNow } from "@/lib/now";
 import { openFile, pickFiles } from "@/lib/files";
 import { fileSize, formatDay, formatTime, todayIn } from "@/lib/format";
 import { useMe, useTimetable } from "@/lib/queries";
-import type { ChatMessage, Conversation, Reaction, StoredFileInfo } from "@/lib/types";
+import type { ChatMessage, Conversation, Reaction, ReplyQuote, StoredFileInfo } from "@/lib/types";
 import { font, radius, useTheme } from "@/theme";
 
 export default function Thread() {
@@ -44,6 +54,10 @@ export default function Thread() {
   const qc = useQueryClient();
   // The message whose reactions-and-delete sheet is open (long press).
   const [acting, setActing] = useState<ChatMessage | null>(null);
+  // The message whose "who reacted" sheet is open (tapping a reaction opens it, never removes it).
+  const [reacted, setReacted] = useState<ChatMessage | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [menu, setMenu] = useState(false);
 
   const c = conv.data;
   const avatar = c ? conversationAvatar(c) : null;
@@ -64,6 +78,55 @@ export default function Thread() {
     if (!c) return;
     await apiFetch(`/api/chat/conversations/${c.id}/mute`, { method: "POST", body: JSON.stringify({ muted: !c.muted }) }).catch(() => {});
     qc.invalidateQueries({ queryKey: ["chat"] });
+  }
+
+  async function block(blocked: boolean) {
+    if (!c) return;
+    try {
+      await setBlocked(c.id, blocked);
+      qc.invalidateQueries({ queryKey: ["chat"] });
+    } catch (err) {
+      Alert.alert(blocked ? "Couldn't block" : "Couldn't unblock", errorDetail(err, "Try again."));
+    }
+  }
+
+  function confirmBlock() {
+    if (!c) return;
+    const name = c.other?.name ?? "this person";
+    setMenu(false);
+    const go = () => block(true);
+    const text = "They won't be able to message you or start a new chat with you. They aren't told.";
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.(`Block ${name}? ${text}`)) go();
+      return;
+    }
+    Alert.alert(`Block ${name}?`, text, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Block", style: "destructive", onPress: go },
+    ]);
+  }
+
+  function confirmDelete() {
+    if (!c) return;
+    setMenu(false);
+    const go = async () => {
+      try {
+        await deleteChat(c.id);
+        qc.invalidateQueries({ queryKey: ["chat"] });
+        router.back();
+      } catch (err) {
+        Alert.alert("Couldn't delete the chat", errorDetail(err, "Try again."));
+      }
+    };
+    const text = `Its messages are cleared for you only. ${c.other?.name ?? "They"} keeps their copy.`;
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.(`Delete this chat? ${text}`)) go();
+      return;
+    }
+    Alert.alert("Delete this chat?", text, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete chat", style: "destructive", onPress: go },
+    ]);
   }
 
   async function answer(accept: boolean) {
@@ -106,12 +169,15 @@ export default function Thread() {
         leading={avatar ? <Avatar text={avatar.text} color={avatar.color} size={40} /> : null}
         actions={
           c ? (
-            <IconButton
-              icon={c.muted ? "bell" : "mute"}
-              label={c.muted ? "Unmute this chat" : "Mute this chat"}
-              variant="plain"
-              onPress={toggleMute}
-            />
+            <View style={{ flexDirection: "row" }}>
+              <IconButton
+                icon={c.muted ? "bell" : "mute"}
+                label={c.muted ? "Unmute this chat" : "Mute this chat"}
+                variant="plain"
+                onPress={toggleMute}
+              />
+              {c.kind === "direct" ? <IconButton icon="more" label="Chat options" variant="plain" onPress={() => setMenu(true)} /> : null}
+            </View>
           ) : null
         }
       />
@@ -136,7 +202,8 @@ export default function Thread() {
           conv={c}
           onRetry={(m) => chat.send(m.body, m)}
           onActions={setActing}
-          onReact={(m, emoji) => chat.react(m, emoji)}
+          onReactions={setReacted}
+          onReply={c?.blocked_by_me ? undefined : setReplyTo}
           onLoadOlder={() => chat.messages.hasNextPage && !chat.messages.isFetchingNextPage && chat.messages.fetchNextPage()}
           loadingOlder={chat.messages.isFetchingNextPage}
           reserve={verseOn ? PEEK : 0}
@@ -153,6 +220,13 @@ export default function Thread() {
             <Button label="Decline" variant="secondary" style={{ flex: 1 }} onPress={() => answer(false)} />
             <Button label="Accept" style={{ flex: 1 }} onPress={() => answer(true)} />
           </View>
+        </View>
+      ) : c?.blocked_by_me ? (
+        <View style={[styles.bar, { backgroundColor: p.surface, borderTopColor: p.line, paddingBottom: insets.bottom + 12, gap: 10 }]}>
+          <T variant="callout" tone="ink2" style={{ textAlign: "center" }}>
+            You blocked {c.other?.name ?? "this person"}.
+          </T>
+          <Button label="Unblock" variant="secondary" onPress={() => block(false)} />
         </View>
       ) : declined ? (
         <View style={[styles.bar, { backgroundColor: p.surface, borderTopColor: p.line, paddingBottom: insets.bottom + 12 }]}>
@@ -177,8 +251,12 @@ export default function Thread() {
           placeholder={c ? `Message ${c.title}` : "Message"}
           note={c?.kind === "direct" && c.request_status === "pending" ? "They'll see your messages once they accept." : null}
           onTyping={chat.notifyTyping}
+          replyTo={replyTo}
+          meId={me?.id}
+          onCancelReply={() => setReplyTo(null)}
           onSend={(body, files) => {
-            chat.send(body, undefined, files);
+            chat.send(body, undefined, files, replyTo);
+            setReplyTo(null);
             setSent((n) => n + 1);
           }}
           onDraft={setDraft}
@@ -188,12 +266,36 @@ export default function Thread() {
       <MessageActions
         m={acting}
         meId={me?.id}
-        canReact={!!acting && !acting.deleted && acting.id > 0 && (c?.request_status ?? "accepted") === "accepted"}
+        canReact={!!acting && !acting.deleted && acting.id > 0 && (c?.request_status ?? "accepted") === "accepted" && !c?.blocked_by_me}
         canDelete={!!acting && !acting.deleted && acting.id > 0 && (acting.sender.id === me?.id || !!c?.is_moderator)}
         onClose={() => setActing(null)}
         onReact={(m, emoji) => chat.react(m, emoji)}
+        onReply={c?.blocked_by_me || !acting || acting.deleted || acting.id < 0 || (c?.request_status ?? "accepted") !== "accepted" ? undefined : setReplyTo}
         onDelete={chat.remove}
       />
+      <ReactionDetails
+        m={reacted}
+        meId={me?.id}
+        canChange={(c?.request_status ?? "accepted") === "accepted" && !c?.blocked_by_me}
+        onClose={() => setReacted(null)}
+        onRemove={(m, emoji) => chat.react(m, emoji)}
+      />
+      <Sheet visible={menu} onClose={() => setMenu(false)} title={c?.other?.name ?? "Chat"}>
+        {c?.blocked_by_me ? (
+          <Button
+            label={`Unblock ${c.other?.name ?? ""}`.trim()}
+            icon="block"
+            variant="secondary"
+            onPress={() => {
+              setMenu(false);
+              block(false);
+            }}
+          />
+        ) : (
+          <Button label={`Block ${c?.other?.name ?? ""}`.trim()} icon="block" variant="danger" onPress={confirmBlock} />
+        )}
+        <Button label="Delete chat" icon="trash" variant="danger" onPress={confirmDelete} />
+      </Sheet>
     </KeyboardAvoidingView>
   );
 }
@@ -242,7 +344,8 @@ function Messages({
   conv,
   onRetry,
   onActions,
-  onReact,
+  onReactions,
+  onReply,
   onLoadOlder,
   loadingOlder,
   reserve,
@@ -253,9 +356,12 @@ function Messages({
   tz?: string;
   conv?: Conversation;
   onRetry: (m: ChatMessage) => void;
-  /** Long press: react, or delete. */
+  /** Long press: react, reply, or delete. */
   onActions: (m: ChatMessage) => void;
-  onReact: (m: ChatMessage, emoji: string) => void;
+  /** Tap on a message's reactions: who reacted. */
+  onReactions: (m: ChatMessage) => void;
+  /** Swipe right: reply. Undefined while replying isn't possible. */
+  onReply?: (m: ChatMessage) => void;
   onLoadOlder: () => void;
   loadingOlder: boolean;
   /** Room kept under the newest message for Verse, so it never sits over one. */
@@ -266,11 +372,7 @@ function Messages({
   const away = useRef(false);
   // Newest first, for an inverted list that starts at the bottom and keeps its place.
   const seenUpTo = conv?.seen_up_to;
-  const seenId = useMemo(() => {
-    if (seenUpTo == null) return null;
-    const newest = [...list].reverse().find((m) => m.sender.id === meId && m.id > 0 && !m.deleted);
-    return newest && newest.id <= seenUpTo ? newest.id : null;
-  }, [list, meId, seenUpTo]);
+  const listRef = useRef<FlatList<Row>>(null);
   const rows = useMemo(() => {
     const out: Row[] = [];
     const today = todayIn(tz);
@@ -304,7 +406,9 @@ function Messages({
 
   return (
     <FlatList
+      ref={listRef}
       inverted
+      onScrollToIndexFailed={() => {}}
       data={rows}
       keyExtractor={(r) => (r.type === "day" ? r.key : r.m.client_id || String(r.m.id))}
       // Inverted: the top padding is the room at the bottom, under the newest message.
@@ -329,16 +433,22 @@ function Messages({
           <Bubble
             m={item.m}
             mine={item.m.sender.id === meId}
-            seen={item.m.id === seenId}
+            seen={seenUpTo != null && item.m.id > 0 && item.m.id <= seenUpTo}
+            ticks={conv?.kind === "direct"}
             first={item.first}
             last={item.last}
             tz={tz}
             canModerate={!!conv?.is_moderator}
-            canReact={(conv?.request_status ?? "accepted") === "accepted"}
+            canReact={(conv?.request_status ?? "accepted") === "accepted" && !conv?.blocked_by_me}
             meId={meId}
             onRetry={onRetry}
             onActions={onActions}
-            onReact={onReact}
+            onReactions={onReactions}
+            onReply={(conv?.request_status ?? "accepted") === "accepted" ? onReply : undefined}
+            onJump={(id) => {
+              const index = rows.findIndex((r) => r.type === "message" && r.m.id === id);
+              if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0.5 });
+            }}
           />
         )
       }
@@ -347,19 +457,26 @@ function Messages({
 }
 
 function DayLabel({ label }: { label: string }) {
+  const p = useTheme();
   return (
     <View style={{ alignItems: "center", marginVertical: 12 }}>
-      <T variant="caption" tone="ink3">
-        {label}
-      </T>
+      <View style={{ backgroundColor: p.fill, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4 }}>
+        <T variant="caption" tone="ink2">
+          {label}
+        </T>
+      </View>
     </View>
   );
 }
+
+/** How far a message is dragged before letting go replies to it. */
+const REPLY_AT = 56;
 
 function Bubble({
   m,
   mine,
   seen = false,
+  ticks,
   first,
   last,
   tz,
@@ -368,12 +485,16 @@ function Bubble({
   meId,
   onRetry,
   onActions,
-  onReact,
+  onReactions,
+  onReply,
+  onJump,
 }: {
   m: ChatMessage;
   mine: boolean;
-  /** The other person has read this, my newest message (one-to-one chats only). */
+  /** The other person has read this (one-to-one chats where both share "Seen"). */
   seen?: boolean;
+  /** One-to-one chats show sent and read ticks on my messages. */
+  ticks: boolean;
   first: boolean;
   last: boolean;
   tz?: string;
@@ -383,166 +504,301 @@ function Bubble({
   meId?: number;
   onRetry: (m: ChatMessage) => void;
   onActions: (m: ChatMessage) => void;
-  onReact: (m: ChatMessage, emoji: string) => void;
+  onReactions: (m: ChatMessage) => void;
+  onReply?: (m: ChatMessage) => void;
+  onJump: (id: number) => void;
 }) {
   const p = useTheme();
   const time = formatTime(m.created_at, tz);
   const canDelete = !m.deleted && m.id > 0 && (mine || canModerate);
   const canReact = reactable && !m.deleted && m.id > 0;
-  const hint = canReact ? "Long press to react" + (canDelete ? " or delete" : "") : canDelete ? "Long press to delete" : undefined;
+  const canReply = !!onReply && !m.deleted && m.id > 0;
+  const hint = canReact || canReply ? "Long press for reactions and more. Swipe right to reply." : canDelete ? "Long press to delete" : undefined;
+  const onAccent = mine && !m.deleted && !m.failed;
+  const group = !ticks; // a subject chat: names and avatars on other people's messages
 
   function longPress() {
-    if (!canDelete && !canReact) return;
+    if (!canDelete && !canReact && !canReply) return;
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     onActions(m);
   }
-  const chips = m.deleted ? null : (
-    <Reactions list={m.reactions ?? []} meId={meId} mine={mine} enabled={canReact} onPick={(e) => onReact(m, e)} />
-  );
 
+  // Swipe right to reply, as in WhatsApp: the bubble follows the finger a little way, a reply
+  // arrow fades in behind it, and letting go past the mark starts a reply.
+  const dx = useSharedValue(0);
+  const armed = useSharedValue(false);
+  const buzz = () => {
+    if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
+  };
+  const reply = () => onReply?.(m);
+  const swipe = Gesture.Pan()
+    .enabled(canReply)
+    .activeOffsetX(14)
+    .failOffsetY([-12, 12])
+    .onUpdate((e) => {
+      dx.value = Math.max(0, Math.min(e.translationX * 0.7, REPLY_AT + 24));
+      const past = dx.value >= REPLY_AT;
+      if (past !== armed.value) {
+        armed.value = past;
+        if (past) runOnJS(buzz)();
+      }
+    })
+    .onEnd(() => {
+      if (armed.value) runOnJS(reply)();
+      armed.value = false;
+      dx.value = withSpring(0, { damping: 20, stiffness: 260 });
+    });
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: dx.value }] }));
+  const arrow = useAnimatedStyle(() => ({
+    opacity: interpolate(dx.value, [12, REPLY_AT], [0, 1], "clamp"),
+    transform: [{ scale: interpolate(dx.value, [12, REPLY_AT], [0.6, 1], "clamp") }],
+  }));
+
+  // WhatsApp's tail: the first bubble of a run has a sharp corner on the sender's side.
   const shape = mine
-    ? { borderTopLeftRadius: 18, borderBottomLeftRadius: 18, borderTopRightRadius: first ? 18 : 6, borderBottomRightRadius: 6 }
-    : { borderTopRightRadius: 18, borderBottomRightRadius: 18, borderTopLeftRadius: first ? 18 : 6, borderBottomLeftRadius: 6 };
+    ? { borderRadius: 18, borderTopRightRadius: first ? 4 : 18 }
+    : { borderRadius: 18, borderTopLeftRadius: first ? 4 : 18 };
 
-  const body = m.deleted ? (
-    <T variant="body" tone="ink3" style={{ fontStyle: "italic" }}>
-      Message deleted
-    </T>
-  ) : (
-    <>
-      {m.body ? (
-        <T variant="body" tone={mine ? "onAccent" : "ink"} selectable>
-          {m.body}
-        </T>
+  const meta = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 3, marginLeft: "auto", paddingLeft: 10, paddingTop: 2 }}>
+      <T variant="caption" style={{ fontSize: 11, fontWeight: "400", fontVariant: ["tabular-nums"], color: onAccent ? p.onAccent : p.ink3, opacity: onAccent ? 0.8 : 1 }}>
+        {m.failed ? "Not sent" : time}
+      </T>
+      {mine && m.pending ? <Icon name="clock" size={12} color={onAccent ? p.onAccent : p.ink3} /> : null}
+      {mine && ticks && !m.pending && !m.failed && !m.deleted ? (
+        seen ? (
+          <Icon name="checks" size={15} weight="bold" color={onAccent ? p.onAccent : p.accentInk} />
+        ) : (
+          <View style={{ opacity: 0.7 }}>
+            <Icon name="check" size={13} color={onAccent ? p.onAccent : p.ink3} />
+          </View>
+        )
       ) : null}
-      {m.attachments?.map((f) => <Attachment key={f.id} f={f} mine={mine} />)}
-    </>
+    </View>
   );
 
   const label = `${mine ? "You" : m.sender.name}${m.sender.is_teacher ? ", teacher" : ""}, ${time}: ${m.deleted ? "message deleted" : m.body}${
     m.attachments?.length ? `, ${m.attachments.length} file${m.attachments.length > 1 ? "s" : ""}` : ""
-  }${m.pending ? ", sending" : m.failed ? ", not sent" : ""}`;
+  }${m.reply_to ? `, replying to ${m.reply_to.sender_name}` : ""}${m.pending ? ", sending" : m.failed ? ", not sent" : mine && ticks ? (seen ? ", seen" : ", sent") : ""}`;
 
-  if (mine) {
-    return (
-      <Animated.View entering={m.pending ? FadeInDown.springify().damping(20) : undefined} style={{ alignItems: "flex-end", marginTop: first ? 10 : 3 }}>
-        <Pressable
-          accessibilityLabel={label}
-          accessibilityHint={m.failed ? "Tap to send again" : hint}
-          onLongPress={longPress}
-          onPress={m.failed ? () => onRetry(m) : undefined}
-          style={[
-            { maxWidth: "80%", paddingHorizontal: 14, paddingVertical: 10, gap: 6, opacity: m.pending ? 0.75 : 1 },
-            shape,
-            { backgroundColor: m.deleted ? p.fill : m.failed ? p.danger : p.accent },
-          ]}
-        >
-          {body}
-        </Pressable>
-        {chips}
-        {last || seen || m.failed || m.pending ? (
-          <T variant="caption" tone={m.failed ? "danger" : "ink3"} style={{ marginTop: 4, fontWeight: "400" }}>
-            {m.failed ? "Not sent · tap to try again" : m.pending ? "Sending…" : time}
-            {seen && !m.failed && !m.pending ? <T variant="caption" tone="accentInk" style={{ fontWeight: "600" }}>{"  ·  Seen"}</T> : null}
+  const bubble = (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityHint={m.failed ? "Tap to send again" : hint}
+      accessibilityActions={canReply ? [{ name: "activate", label: "Reply" }] : undefined}
+      onLongPress={longPress}
+      onPress={m.failed ? () => onRetry(m) : undefined}
+      style={[
+        {
+          paddingHorizontal: 10,
+          paddingTop: 7,
+          paddingBottom: 6,
+          gap: 5,
+          minWidth: 76,
+          opacity: m.pending ? 0.8 : 1,
+          backgroundColor: m.deleted ? p.fill : m.failed ? p.dangerSoft : mine ? p.accent : p.surface,
+        },
+        !mine && !m.deleted && { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: p.line },
+        shape,
+      ]}
+    >
+      {!mine && group && first ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <T variant="caption" tone="accentInk" style={{ fontFamily: font.bold }} numberOfLines={1}>
+            {m.sender.name}
+          </T>
+          {m.sender.is_teacher ? (
+            <View style={{ backgroundColor: p.accentSoft, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}>
+              <T variant="caption" tone="accentInk" style={{ fontSize: 11, fontFamily: font.bold }}>
+                Teacher
+              </T>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {m.reply_to && !m.deleted ? <Quote quote={m.reply_to} mine={onAccent} meId={meId} onJump={onJump} /> : null}
+      {!m.deleted ? m.attachments?.map((f) => <Attachment key={f.id} f={f} mine={onAccent} />) : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end" }}>
+        {m.deleted ? (
+          <T variant="body" tone="ink3" style={{ fontStyle: "italic", flexShrink: 1 }}>
+            Message deleted
+          </T>
+        ) : m.body ? (
+          <T variant="body" tone={onAccent ? "onAccent" : "ink"} selectable style={{ flexShrink: 1 }}>
+            {m.body}
           </T>
         ) : null}
-      </Animated.View>
-    );
-  }
+        {meta}
+      </View>
+    </Pressable>
+  );
+
+  const chips = m.deleted ? null : <Reactions list={m.reactions ?? []} meId={meId} mine={mine} onOpen={() => onReactions(m)} />;
 
   return (
-    <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", marginTop: first ? 12 : 3 }}>
-      <View style={{ width: 32 }}>{last ? <Avatar text={m.sender.initials} color={m.sender.is_teacher ? "lime" : "slate"} size={32} /> : null}</View>
-      <View style={{ maxWidth: "80%", gap: 3 }}>
-        {first ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <T variant="caption" tone="ink2" style={{ fontFamily: font.bold }}>
-              {m.sender.name}
-            </T>
-            {m.sender.is_teacher ? (
-              <View style={{ backgroundColor: p.accentSoft, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 }}>
-                <T variant="caption" tone="accentInk" style={{ fontSize: 11, fontFamily: font.bold }}>
-                  Teacher
-                </T>
-              </View>
-            ) : null}
-            <T variant="caption" tone="ink3" style={{ fontWeight: "400" }}>
-              {time}
-            </T>
+    <View style={{ marginTop: first ? 10 : 2 }}>
+      {canReply ? (
+        <Animated.View style={[{ position: "absolute", left: 4, top: 0, bottom: 0, justifyContent: "center" }, arrow]}>
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: p.fill, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="reply" size={16} color={p.ink2} />
           </View>
-        ) : null}
-        <Pressable
-          accessibilityLabel={label}
-          accessibilityHint={hint}
-          onLongPress={longPress}
-          style={[
-            { paddingHorizontal: 14, paddingVertical: 10, gap: 6, backgroundColor: p.surface, borderWidth: 1, borderColor: p.line },
-            shape,
-          ]}
+        </Animated.View>
+      ) : null}
+      <GestureDetector gesture={swipe}>
+        <Animated.View
+          entering={mine && m.pending ? FadeInDown.springify().damping(20) : undefined}
+          style={[mine ? { alignItems: "flex-end" } : { flexDirection: "row", gap: 6, alignItems: "flex-end" }, slide]}
         >
-          {body}
-        </Pressable>
-        {chips}
-      </View>
+          {!mine && group ? (
+            <View style={{ width: 30 }}>{last ? <Avatar text={m.sender.initials} color={m.sender.is_teacher ? "lime" : "slate"} size={30} /> : null}</View>
+          ) : null}
+          <View style={{ maxWidth: "80%", alignItems: mine ? "flex-end" : "flex-start" }}>
+            {bubble}
+            {chips}
+          </View>
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 }
 
-/** A message's reactions as small chips under it: tap one to add yours (or move yours to it);
- *  tap yours to take it off. */
-function Reactions({
-  list,
-  meId,
-  mine,
-  enabled,
-  onPick,
-}: {
-  list: Reaction[];
-  meId?: number;
-  mine: boolean;
-  enabled: boolean;
-  onPick: (emoji: string) => void;
-}) {
+/** The message a reply answers: a bar, who wrote it, the start of what they said. Tap to jump. */
+function Quote({ quote, mine, meId, onJump }: { quote: ReplyQuote; mine: boolean; meId?: number; onJump?: (id: number) => void }) {
+  const p = useTheme();
+  const who = quote.sender_id === meId ? "You" : quote.sender_name;
+  const text = quote.deleted ? "Message deleted" : quote.body || (quote.has_files ? "File" : "");
+  return (
+    <Pressable
+      accessibilityRole={onJump ? "button" : undefined}
+      accessibilityLabel={`Replying to ${who}: ${text}`}
+      disabled={!onJump || quote.deleted}
+      onPress={() => onJump?.(quote.id)}
+      style={{
+        flexShrink: 1,
+        flexGrow: onJump ? 0 : 1,
+        borderLeftWidth: 3,
+        borderLeftColor: mine ? p.onAccent : p.accent,
+        backgroundColor: mine ? "rgba(0,0,0,0.12)" : p.fill,
+        borderRadius: 8,
+        paddingHorizontal: 9,
+        paddingVertical: 5,
+      }}
+    >
+      <T variant="caption" numberOfLines={1} style={{ fontFamily: font.bold, color: mine ? p.onAccent : p.accentInk }}>
+        {who}
+      </T>
+      <T variant="callout" numberOfLines={2} style={{ color: mine ? p.onAccent : p.ink2, opacity: mine ? 0.85 : 1, fontStyle: quote.deleted ? "italic" : "normal" }}>
+        {text}
+      </T>
+    </Pressable>
+  );
+}
+
+/** A message's reactions as one small pill under it, as in WhatsApp. Tapping it shows who
+ *  reacted (and lets you remove yours there); it never removes anything by itself. */
+function Reactions({ list, meId, mine, onOpen }: { list: Reaction[]; meId?: number; mine: boolean; onOpen: () => void }) {
   const p = useTheme();
   if (!list.length) return null;
+  const total = list.reduce((n, r) => n + r.count, 0);
+  const own = meId !== undefined && list.some((r) => r.user_ids.includes(meId));
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2, justifyContent: mine ? "flex-end" : "flex-start" }}>
-      {list.map((r) => {
-        const own = meId !== undefined && r.user_ids.includes(meId);
-        return (
-          <Animated.View key={r.emoji} entering={ZoomIn.springify().damping(14).stiffness(260)}>
+    <Animated.View entering={ZoomIn.springify().damping(14).stiffness(260)} style={{ marginTop: -6, paddingHorizontal: 8, alignSelf: mine ? "flex-end" : "flex-start" }}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={`Reactions: ${list.map((r) => `${r.emoji} ${r.count}`).join(", ")}`}
+        accessibilityHint="Shows who reacted"
+        scaleTo={0.9}
+        hitSlop={6}
+        onPress={() => {
+          if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
+          onOpen();
+        }}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 2,
+          height: 24,
+          paddingHorizontal: 7,
+          borderRadius: 12,
+          borderWidth: StyleSheet.hairlineWidth * 2,
+          borderColor: own ? p.accent : p.line,
+          backgroundColor: p.surface,
+        }}
+      >
+        {list.map((r) => (
+          <Text key={r.emoji} style={{ fontSize: 13 }}>
+            {r.emoji}
+          </Text>
+        ))}
+        {total > 1 ? (
+          <T variant="caption" tone="ink2" style={{ fontVariant: ["tabular-nums"], marginLeft: 2 }}>
+            {total}
+          </T>
+        ) : null}
+      </Press>
+    </Animated.View>
+  );
+}
+
+/** Who reacted to a message, WhatsApp's way: yours says "Tap to remove". */
+function ReactionDetails({
+  m,
+  meId,
+  canChange,
+  onClose,
+  onRemove,
+}: {
+  m: ChatMessage | null;
+  meId?: number;
+  canChange: boolean;
+  onClose: () => void;
+  onRemove: (m: ChatMessage, emoji: string) => void;
+}) {
+  const p = useTheme();
+  const rows = (m?.reactions ?? []).flatMap((r) => r.user_ids.map((uid, i) => ({ emoji: r.emoji, uid, name: r.names[i] ?? "" })));
+  // Yours first, as in WhatsApp.
+  rows.sort((a, b) => Number(b.uid === meId) - Number(a.uid === meId));
+  return (
+    <Sheet visible={m !== null} onClose={onClose} title={`${rows.length} reaction${rows.length === 1 ? "" : "s"}`}>
+      <View>
+        {rows.map((r) => {
+          const own = r.uid === meId;
+          const content = (
+            <>
+              <Avatar text={own ? "You".slice(0, 1) : r.name.slice(0, 1).toUpperCase()} color={own ? "lagoon" : "slate"} size={36} />
+              <View style={{ flex: 1 }}>
+                <T variant="bodyStrong">{own ? "You" : r.name}</T>
+                {own && canChange ? (
+                  <T variant="caption" tone="ink3" style={{ fontWeight: "400" }}>
+                    Tap to remove
+                  </T>
+                ) : null}
+              </View>
+              <Text style={{ fontSize: 24 }}>{r.emoji}</Text>
+            </>
+          );
+          const row = { flexDirection: "row" as const, alignItems: "center" as const, gap: 12, paddingVertical: 8 };
+          return own && canChange && m ? (
             <Press
+              key={`${r.emoji}-${r.uid}`}
               accessibilityRole="button"
-              accessibilityState={{ selected: own, disabled: !enabled }}
-              accessibilityLabel={`${r.emoji} ${r.count}: ${r.names.join(", ")}`}
-              accessibilityHint={enabled ? (own ? "Takes your reaction off" : "Reacts the same") : undefined}
-              disabled={!enabled}
-              scaleTo={0.9}
+              accessibilityLabel={`Your reaction ${r.emoji}. Tap to remove`}
               onPress={() => {
-                if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
-                onPick(r.emoji);
+                onRemove(m, r.emoji); // the same emoji again takes yours off
+                onClose();
               }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                height: 26,
-                paddingHorizontal: 8,
-                borderRadius: 13,
-                borderWidth: 1,
-                borderColor: own ? p.accent : p.line,
-                backgroundColor: own ? p.accentSoft : p.surface,
-              }}
+              style={[row, { borderRadius: 12, marginHorizontal: -8, paddingHorizontal: 8, backgroundColor: p.fill }]}
             >
-              <Text style={{ fontSize: 14 }}>{r.emoji}</Text>
-              <T variant="caption" tone={own ? "accentInk" : "ink2"} style={{ fontVariant: ["tabular-nums"] }}>
-                {r.count}
-              </T>
+              {content}
             </Press>
-          </Animated.View>
-        );
-      })}
-    </View>
+          ) : (
+            <View key={`${r.emoji}-${r.uid}`} style={row}>
+              {content}
+            </View>
+          );
+        })}
+      </View>
+    </Sheet>
   );
 }
 
@@ -555,6 +811,7 @@ function MessageActions({
   canDelete,
   onClose,
   onReact,
+  onReply,
   onDelete,
 }: {
   m: ChatMessage | null;
@@ -563,6 +820,7 @@ function MessageActions({
   canDelete: boolean;
   onClose: () => void;
   onReact: (m: ChatMessage, emoji: string) => void;
+  onReply?: (m: ChatMessage) => void;
   onDelete: (m: ChatMessage) => Promise<void>;
 }) {
   const p = useTheme();
@@ -584,7 +842,7 @@ function MessageActions({
   }
 
   return (
-    <Sheet visible={m !== null} onClose={onClose} title={canReact ? "React" : "Message"}>
+    <Sheet visible={m !== null} onClose={onClose} title="Message">
       {m && canReact ? (
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           {REACTIONS.map((emoji, i) => (
@@ -621,7 +879,18 @@ function MessageActions({
           Tap {mineNow} again to take it off.
         </T>
       ) : null}
-      {m && canDelete ? <Button label="Delete message" variant="danger" onPress={remove} /> : null}
+      {m && onReply ? (
+        <Button
+          label="Reply"
+          icon="reply"
+          variant="secondary"
+          onPress={() => {
+            onReply(m);
+            onClose();
+          }}
+        />
+      ) : null}
+      {m && canDelete ? <Button label="Delete message" icon="trash" variant="danger" onPress={remove} /> : null}
     </Sheet>
   );
 }
@@ -670,12 +939,18 @@ function Attachment({ f, mine }: { f: StoredFileInfo; mine: boolean }) {
 function Composer({
   placeholder,
   note,
+  replyTo,
+  meId,
+  onCancelReply,
   onSend,
   onTyping,
   onDraft,
 }: {
   placeholder: string;
   note: string | null;
+  replyTo: ChatMessage | null;
+  meId?: number;
+  onCancelReply: () => void;
   onSend: (body: string, files: UploadFile[]) => void;
   onTyping: () => void;
   /** What is in the field and whether it has focus, for Verse to read along. */
@@ -686,6 +961,10 @@ function Composer({
   const [text, setText] = useState("");
   const [files, setFiles] = useState<UploadFile[]>([]);
   const [focused, setFocused] = useState(false);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (replyTo) input.current?.focus();
+  }, [replyTo]);
   const canSend = text.trim().length > 0 || files.length > 0;
   useEffect(() => onDraft({ text, focused }), [text, focused, onDraft]);
 
@@ -708,6 +987,12 @@ function Composer({
           {note}
         </T>
       ) : null}
+      {replyTo ? (
+        <Animated.View entering={FadeInDown.duration(180)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+          <Quote quote={quoteOf(replyTo)} mine={false} meId={meId} />
+          <IconButton icon="close" label="Cancel reply" variant="plain" size={36} onPress={onCancelReply} />
+        </Animated.View>
+      ) : null}
       {files.length ? (
         <Animated.View entering={FadeIn} style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
           {files.map((f, i) => (
@@ -723,6 +1008,7 @@ function Composer({
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
         <IconButton icon="attach" label="Attach a file" variant="fill" onPress={attach} />
         <TextInput
+          ref={input}
           value={text}
           onChangeText={(v) => {
             setText(v);

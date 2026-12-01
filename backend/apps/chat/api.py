@@ -48,6 +48,15 @@ class ReactionsOut(Schema):
     reactions: list[ReactionOut]
 
 
+class ReplyOut(Schema):
+    id: int
+    sender_id: int
+    sender_name: str
+    body: str
+    deleted: bool
+    has_files: bool
+
+
 class MessageOut(Schema):
     id: int
     conversation_id: int
@@ -58,6 +67,7 @@ class MessageOut(Schema):
     sender: SenderOut
     attachments: list[AttachmentOut] = []
     reactions: list[ReactionOut] = []
+    reply_to: ReplyOut | None = None
 
 
 class PersonOut(Schema):
@@ -74,6 +84,10 @@ class DirectIn(Schema):
 
 class MuteIn(Schema):
     muted: bool
+
+
+class BlockIn(Schema):
+    blocked: bool
 
 
 class ConversationOut(Schema):
@@ -96,6 +110,8 @@ class ConversationOut(Schema):
     #: One-to-one chats where both people share "Seen": the newest message the other person
     #: has read. None otherwise.
     seen_up_to: int | None = None
+    #: One-to-one chats: you blocked the other person (unblock to message them again).
+    blocked_by_me: bool = False
 
 
 class MessagePage(Schema):
@@ -106,6 +122,8 @@ class MessagePage(Schema):
 class SendIn(Schema):
     body: str
     client_id: uuid.UUID
+    #: Answering this message (it must be in the same chat).
+    reply_to: int | None = None
 
 
 class ReadIn(Schema):
@@ -163,6 +181,7 @@ def _summary_out(s: services.ConversationSummary, user) -> dict:
         "request_status": conv.request_status,
         "requested_by_me": conv.requested_by_id == user.pk,
         "seen_up_to": services.seen_up_to(user, conv) if other else None,
+        "blocked_by_me": services.is_blocked_by(user, other),
     }
 
 
@@ -183,7 +202,10 @@ def get_conversation(request, conversation_id: int):
 @router.get("/conversations/{conversation_id}/messages", response=MessagePage)
 def list_messages(request, conversation_id: int, before: int | None = None, limit: int = 50):
     conv = _conversation(request, conversation_id)
-    messages, has_more = services.list_messages(conv, before_id=before, limit=limit)
+    messages, has_more = services.list_messages(
+        conv, before_id=before, limit=limit,
+        after_id=services.cleared_up_to(request.user, conv),
+    )
     teachers = services.teacher_ids(conv)
     return {"messages": [message_payload(m, teachers) for m in messages], "has_more": has_more}
 
@@ -195,7 +217,8 @@ def send_message(request, conversation_id: int, payload: SendIn):
     conv = _conversation(request, conversation_id)
     try:
         message, created = services.send_message(
-            request.user, conv, body=payload.body, client_id=payload.client_id
+            request.user, conv, body=payload.body, client_id=payload.client_id,
+            reply_to_id=payload.reply_to,
         )
     except ValidationError as err:
         raise HttpError(422, err.messages[0]) from None
@@ -213,13 +236,15 @@ def send_with_files(
     conversation_id: int,
     client_id: Form[uuid.UUID],
     body: Form[str] = "",
+    reply_to: Form[int | None] = None,
     files: File[list[UploadedFile]] = None,
 ):
     """The same as sending a message, with files (multipart)."""
     conv = _conversation(request, conversation_id)
     try:
         message, created = services.send_message(
-            request.user, conv, body=body, client_id=client_id, uploads=files or []
+            request.user, conv, body=body, client_id=client_id, uploads=files or [],
+            reply_to_id=reply_to,
         )
     except ValidationError as err:
         raise HttpError(422, err.messages[0]) from None
@@ -260,6 +285,33 @@ def answer_request(request, conversation_id: int, answer: str):
 @router.post("/conversations/{conversation_id}/mute", response={204: None})
 def mute(request, conversation_id: int, payload: MuteIn):
     services.set_muted(request.user, _conversation(request, conversation_id), payload.muted)
+    return Status(204, None)
+
+
+@router.post("/conversations/{conversation_id}/block", response=ConversationOut)
+def block(request, conversation_id: int, payload: BlockIn):
+    """Block (or unblock) the other person in a one-to-one chat."""
+    conv = _conversation(request, conversation_id)
+    try:
+        services.set_blocked(request.user, conv, payload.blocked)
+    except PermissionDenied as err:
+        raise HttpError(403, str(err)) from None
+    conv.refresh_from_db()
+    summary = services.ConversationSummary(
+        conversation=conv, section=None, unread=0, last_message=None, is_moderator=False
+    )
+    return _summary_out(summary, request.user)
+
+
+@router.delete("/conversations/{conversation_id}", response={204: None})
+def delete_conversation(request, conversation_id: int):
+    """Delete a one-to-one chat for yourself: it leaves your list, and its history is cleared
+    for you only."""
+    conv = _conversation(request, conversation_id)
+    try:
+        services.delete_for_me(request.user, conv)
+    except PermissionDenied as err:
+        raise HttpError(403, str(err)) from None
     return Status(204, None)
 
 

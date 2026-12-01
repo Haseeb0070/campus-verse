@@ -141,6 +141,15 @@ export interface Reaction {
   names: string[];
 }
 
+export interface ReplyQuote {
+  id: number;
+  sender_id: number;
+  sender_name: string;
+  body: string;
+  deleted: boolean;
+  has_files: boolean;
+}
+
 export interface ChatMessage {
   id: number;
   conversation_id: number;
@@ -151,6 +160,8 @@ export interface ChatMessage {
   sender: { id: number; name: string; initials: string; is_teacher: boolean };
   attachments?: StoredFileInfo[];
   reactions?: Reaction[];
+  /** The message this one answers, quoted above it. */
+  reply_to?: ReplyQuote | null;
   /** Client-only: optimistic state while sending. */
   pending?: boolean;
   failed?: boolean;
@@ -176,6 +187,8 @@ export interface Conversation {
   requested_by_me: boolean;
   /** One-to-one chats where both share "Seen": the newest message the other person has read. */
   seen_up_to?: number | null;
+  /** One-to-one chats: you blocked the other person. */
+  blocked_by_me?: boolean;
 }
 
 export interface ChatPerson {

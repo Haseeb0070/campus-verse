@@ -9,7 +9,7 @@ import re
 from datetime import timedelta
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.academic.models import Course, CourseOffering, Section
@@ -185,6 +185,14 @@ def search(user, q: str, *, types=TYPES, course_id: int | None = None, days: int
             qs = qs.filter(conversation__section__offering__course_id=course_id)
         if since:
             qs = qs.filter(created_at__gte=since)
+        # Not what you cleared by deleting a one-to-one chat.
+        from apps.chat.models import ConversationMember
+
+        cleared = ConversationMember.objects.filter(
+            user=user, conversation_id=OuterRef("conversation_id"),
+            cleared_up_to__gte=OuterRef("pk"),
+        )
+        qs = qs.exclude(Exists(cleared))
         hits = []
         for m in qs.order_by("-created_at")[:limit]:
             conv = m.conversation

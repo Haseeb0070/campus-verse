@@ -1,5 +1,6 @@
 import type { SVGProps } from "react";
 import {
+  ArrowBendUpLeftIcon,
   BooksIcon,
   BuildingsIcon,
   CalendarBlankIcon,
@@ -10,6 +11,7 @@ import {
   ChartLineUpIcon,
   ChatCircleIcon,
   ChatsCircleIcon,
+  ChecksIcon as PhChecksIcon,
   ClipboardTextIcon,
   DotsThreeIcon,
   FileTextIcon,
@@ -21,12 +23,14 @@ import {
   MoonIcon as PhMoonIcon,
   BellIcon as PhBellIcon,
   PaperPlaneRightIcon,
+  ProhibitIcon,
   PaperclipIcon as PhPaperclipIcon,
   PushPinIcon,
   ShieldCheckIcon,
   SidebarSimpleIcon,
   SignOutIcon as PhSignOutIcon,
   SunIcon,
+  TrashIcon as PhTrashIcon,
   UserIcon,
   UsersThreeIcon,
   VideoCameraIcon,
@@ -82,6 +86,10 @@ export const SidebarIcon = make(SidebarSimpleIcon, "SidebarIcon");
 export const ChevronLeftIcon = make(CaretLeftIcon, "ChevronLeftIcon");
 export const ChevronRightIcon = make(CaretRightIcon, "ChevronRightIcon");
 export const PinIcon = make(PushPinIcon, "PinIcon");
+export const ReplyIcon = make(ArrowBendUpLeftIcon, "ReplyIcon");
+export const ChecksIcon = make(PhChecksIcon, "ChecksIcon");
+export const BlockIcon = make(ProhibitIcon, "BlockIcon");
+export const TrashIcon = make(PhTrashIcon, "TrashIcon");
 export const VideoIcon = make(VideoCameraIcon, "VideoIcon");
 export const CloseIcon = make(XIcon, "CloseIcon");
 export const PersonIcon = make(UserIcon, "PersonIcon");

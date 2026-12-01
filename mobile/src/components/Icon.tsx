@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { Platform } from "react-native";
 import type { IconProps } from "phosphor-react-native";
+import { ArrowBendUpLeftIcon } from "phosphor-react-native/src/icons/ArrowBendUpLeft";
 import { ArrowClockwiseIcon } from "phosphor-react-native/src/icons/ArrowClockwise";
 import { ArrowsLeftRightIcon } from "phosphor-react-native/src/icons/ArrowsLeftRight";
 import { BankIcon } from "phosphor-react-native/src/icons/Bank";
@@ -16,6 +17,7 @@ import { ChartLineUpIcon } from "phosphor-react-native/src/icons/ChartLineUp";
 import { ChatCircleIcon } from "phosphor-react-native/src/icons/ChatCircle";
 import { ChatsCircleIcon } from "phosphor-react-native/src/icons/ChatsCircle";
 import { CheckIcon } from "phosphor-react-native/src/icons/Check";
+import { ChecksIcon } from "phosphor-react-native/src/icons/Checks";
 import { ClipboardTextIcon } from "phosphor-react-native/src/icons/ClipboardText";
 import { ClockIcon } from "phosphor-react-native/src/icons/Clock";
 import { CompassIcon } from "phosphor-react-native/src/icons/Compass";
@@ -36,6 +38,7 @@ import { MinusIcon } from "phosphor-react-native/src/icons/Minus";
 import { MoonIcon } from "phosphor-react-native/src/icons/Moon";
 import { PaperPlaneRightIcon } from "phosphor-react-native/src/icons/PaperPlaneRight";
 import { PaperclipIcon } from "phosphor-react-native/src/icons/Paperclip";
+import { ProhibitIcon } from "phosphor-react-native/src/icons/Prohibit";
 import { PencilSimpleIcon } from "phosphor-react-native/src/icons/PencilSimple";
 import { PlusIcon } from "phosphor-react-native/src/icons/Plus";
 import { PulseIcon } from "phosphor-react-native/src/icons/Pulse";
@@ -111,6 +114,9 @@ const glyphs = {
   star: StarIcon,
   heart: HeartIcon,
   flag: FlagIcon,
+  reply: ArrowBendUpLeftIcon,
+  checks: ChecksIcon,
+  block: ProhibitIcon,
 } satisfies Record<string, ComponentType<IconProps>>;
 
 export type IconName = keyof typeof glyphs;

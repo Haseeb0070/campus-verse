@@ -32,7 +32,6 @@ export default function More() {
     { icon: "chats", label: "Feed", detail: "Posts and questions from your campus", href: "/feed" },
     { icon: "calendarDots", label: "Calendar", detail: "Events, exams and holidays", href: "/calendar" },
     { icon: "books", label: "Resources", detail: "Slides, notes and readings", href: "/resources" },
-    { icon: "search", label: "Search", detail: "People, messages, notices and work", href: "/search" },
   ];
   const study: Item[] = [
     ...(me?.kind === "student"
@@ -54,10 +53,9 @@ export default function More() {
       ? [{ icon: "arch" as const, label: isAdmin ? "Manage" : "Department", detail: "People, courses, sections and reports", href: "/manage" as Href }]
       : []),
   ];
+  // Search and Notifications live in every screen's header; Account and security in Profile.
   const you: Item[] = [
-    { icon: "bell", label: "Notifications", detail: "Everything that happened", href: "/notifications" },
-    { icon: "userCircle", label: "Profile and settings", detail: "Light or dark, notifications, your name", href: "/profile" },
-    { icon: "shield", label: "Account and security", detail: "Password and two-step sign-in", href: "/security" },
+    { icon: "userCircle", label: "Profile and settings", detail: "Your name, look, notifications and password", href: "/profile" },
     { icon: "compass", label: "Guided tour", detail: "A step-by-step look at everything here", href: "/more", onPress: () => tour.start() },
   ];
   const groups: [string, TileTone, Item[]][] = [

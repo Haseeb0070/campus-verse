@@ -1,6 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { View } from "react-native";
+import { Alert, Platform, View } from "react-native";
+import { errorDetail } from "@/lib/api";
+import { deleteChat } from "@/lib/chat";
 import { listTime } from "@/lib/format";
+import { useMe } from "@/lib/queries";
 import type { Conversation } from "@/lib/types";
 import { font, useTheme } from "@/theme";
 import { Icon } from "./Icon";
@@ -21,18 +26,38 @@ export function tileLabel(text: string): string {
 
 export function ConversationRow({ c, tz }: { c: Conversation; tz?: string }) {
   const p = useTheme();
+  const qc = useQueryClient();
+  const meId = useMe().data?.id;
   const unread = c.muted ? 0 : c.unread;
   const last = c.last_message;
+  const who = last && last.sender.id === meId ? "You: " : c.kind === "direct" ? "" : `${last?.sender.name.split(" ")[0]}: `;
   const preview = last
     ? last.deleted
       ? "Message deleted"
-      : `${c.kind === "direct" ? "" : `${last.sender.name.split(" ")[0]}: `}${last.body || (last.attachments?.length ? "Sent a file" : "")}`
+      : `${who}${last.body || (last.attachments?.length ? "Sent a file" : "")}`
     : c.kind === "direct" && c.request_status === "pending"
       ? c.requested_by_me
         ? "Waiting for them to accept"
         : "Wants to message you"
       : "No messages yet";
   const avatar = conversationAvatar(c);
+
+  function confirmDelete() {
+    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    const go = () =>
+      deleteChat(c.id)
+        .then(() => qc.invalidateQueries({ queryKey: ["chat"] }))
+        .catch((err) => Alert.alert("Couldn't delete the chat", errorDetail(err, "Try again.")));
+    const text = `Its messages are cleared for you only. ${c.other?.name ?? "They"} keeps their copy.`;
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.(`Delete this chat with ${c.title}? ${text}`)) go();
+      return;
+    }
+    Alert.alert(`Delete chat with ${c.title}?`, text, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete chat", style: "destructive", onPress: go },
+    ]);
+  }
   const title = c.kind === "section" && c.course_title ? `${c.title}` : c.title;
   return (
     <Press
@@ -40,6 +65,9 @@ export function ConversationRow({ c, tz }: { c: Conversation; tz?: string }) {
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${preview}.${unread ? ` ${unread} unread.` : ""}${c.muted ? " Muted." : ""}`}
       onPress={() => router.push({ pathname: "/chat/[id]", params: { id: String(c.id) } })}
+      // WhatsApp's long press on a chat: delete it (for you only).
+      onLongPress={c.kind === "direct" ? confirmDelete : undefined}
+      accessibilityHint={c.kind === "direct" ? "Long press to delete this chat" : undefined}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 14 }}
     >
       <Avatar text={avatar.text} color={avatar.color} />

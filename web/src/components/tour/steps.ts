@@ -53,7 +53,7 @@ const studentSteps: Step[] = [
   { chapter: "Talking", target: "nav:/chat", tryIt: true, title: "Try it: open Chat",
     text: "Tap Chat. Every subject has its own chat with your teacher and classmates in it." },
   { chapter: "Talking", go: "/chat", target: "nav:/chat", title: "Private messages",
-    text: "You can also message someone one to one. Your first message is a request: once they accept, you can both write freely. Mute any chat you don't want notifications from." },
+    text: "You can also message people in your sections, your department's staff and admins one to one. Your first message is a request: once they accept, you can both write freely. Reply to a message, block someone, or delete a chat from its menu." },
   { chapter: "Talking", go: "/search", target: "nav:/search", title: "Search",
     text: "Find people, messages, notices and work from one box." },
   { chapter: "Your college", go: "/notices", target: "nav:/notices", title: "Notices",

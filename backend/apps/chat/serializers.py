@@ -25,6 +25,23 @@ def reactions_payload(message: Message) -> list[dict]:
     ]
 
 
+def reply_payload(message: Message) -> dict | None:
+    """The quoted message above a reply: who wrote it and the start of what they said."""
+    quoted = message.reply_to
+    if quoted is None:
+        return None
+    deleted = quoted.deleted_at is not None
+    body = "" if deleted else quoted.body
+    return {
+        "id": quoted.pk,
+        "sender_id": quoted.sender_id,
+        "sender_name": quoted.sender.get_full_name() or quoted.sender.email,
+        "body": body if len(body) <= 160 else body[:159] + "…",
+        "deleted": deleted,
+        "has_files": not deleted and quoted.attachments.exists(),
+    }
+
+
 def message_payload(message: Message, teachers: set[int], *, reactions: bool = True) -> dict:
     """The one shape a message has, in API responses and realtime events alike. A conversation
     list's preview leaves out reactions (`reactions=False`): it doesn't show them."""
@@ -38,6 +55,7 @@ def message_payload(message: Message, teachers: set[int], *, reactions: bool = T
         "body": "" if deleted else message.body,
         "deleted": deleted,
         "created_at": message.created_at.isoformat(),
+        "reply_to": None if deleted else reply_payload(message),
         "attachments": [] if deleted else [
             {"id": f.pk, "name": f.original_name, "size": f.size, "content_type": f.content_type}
             for f in message.attachments.all()

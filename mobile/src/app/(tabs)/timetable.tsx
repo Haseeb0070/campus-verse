@@ -141,7 +141,7 @@ export default function Timetable() {
               {list.map((o, i) => (
                 <View key={`${o.meeting_id}-${o.starts_at}`} style={{ gap: 12 }}>
                   {showNow && i === nowIndex ? <NowLine time={formatTime(new Date(now).toISOString(), tz)} /> : null}
-                  <ClassCard o={o} timeZone={tz} now={now} />
+                  <ClassCard o={o} timeZone={tz} now={now} attendanceOn={me?.institution?.attendance_enabled} />
                 </View>
               ))}
               {showNow && nowIndex === -1 ? <NowLine time={formatTime(new Date(now).toISOString(), tz)} /> : null}

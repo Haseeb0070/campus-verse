@@ -3,7 +3,7 @@ import { formatDateTime, formatDay, formatTime, todayIn } from "@/lib/format";
 import type { Occurrence } from "@/lib/types";
 import { mix, useTheme } from "@/theme";
 import { Icon } from "./Icon";
-import { Button, Card, CourseTag, Pill, Press, T } from "./ui";
+import { Button, Card, CourseTag, Pill, T } from "./ui";
 import { router } from "expo-router";
 
 export const KIND: Record<Occurrence["kind"], string> = { lecture: "Lecture", lab: "Lab", tutorial: "Tutorial" };
@@ -35,6 +35,22 @@ export function isOff(o: Occurrence) {
   return o.status === "cancelled" || o.status === "moved";
 }
 
+/** Called off outright (cancelled, or the teacher is on leave): drawn in red. A day off and a
+ *  class moved elsewhere aren't "cancelled" in that sense. */
+export function isCancelled(o: Occurrence) {
+  return !o.day_off && (o.status === "cancelled" || !!o.on_leave);
+}
+
+/** Whether this person can take this class's register from its card: today's classes that are
+ *  happening, which they teach (or are the CR/GR of), when the college takes attendance. */
+export function canTakeAttendance(o: Occurrence, today: string, attendanceOn: boolean | undefined) {
+  return !!attendanceOn && o.date === today && !isOff(o) && (o.can_manage || !!o.rep_role);
+}
+
+export function takeAttendance(o: Occurrence) {
+  router.push({ pathname: "/attendance", params: { section: String(o.section_id), date: o.date, meeting: String(o.meeting_id) } });
+}
+
 export function place(o: Occurrence) {
   return o.mode === "online" ? "Online" : o.room || "Room to be confirmed";
 }
@@ -44,14 +60,19 @@ export function place(o: Occurrence) {
  *  are plain raised cards, and a class that's over (or isn't happening) steps back: a flat
  *  outlined card on the page, softer text. It's never faded with opacity: Android draws a
  *  see-through card's shadow as a thick gray frame, which is what past classes used to look like. */
-export function ClassCard({ o, timeZone, now }: { o: Occurrence; timeZone?: string; now: number }) {
+export function ClassCard({ o, timeZone, now, attendanceOn }: { o: Occurrence; timeZone?: string; now: number; attendanceOn?: boolean }) {
   const p = useTheme();
+  const called = isCancelled(o);
   const done = new Date(o.ends_at).getTime() < now;
   const live = !done && new Date(o.starts_at).getTime() <= now;
   const change = changeOf(o, timeZone);
   const cancelled = isOff(o);
   const quiet = done || cancelled;
-  const isToday = o.date === todayIn(timeZone, new Date(now));
+  const today = todayIn(timeZone, new Date(now));
+  const isToday = o.date === today;
+  const attend = canTakeAttendance(o, today, attendanceOn);
+  // Changing a class (or asking to) only makes sense before it's over.
+  const canChange = (o.can_manage || !!o.rep_role) && !done;
   const start = formatTime(o.starts_at, timeZone);
   const end = formatTime(o.ends_at, timeZone);
   const manage = () => router.push({ pathname: "/class", params: { meeting: String(o.meeting_id), date: o.date } });
@@ -59,7 +80,7 @@ export function ClassCard({ o, timeZone, now }: { o: Occurrence; timeZone?: stri
   return (
     <View
       // A class you teach keeps its Manage button reachable, so it isn't one merged element.
-      accessible={!o.can_manage}
+      accessible={!canChange && !attend}
       accessibilityLabel={`${o.course_title}, ${o.course_code} ${o.section_code}, ${start} to ${end}, ${place(o)}${
         change ? `. ${change.label}` : ""
       }${done ? ". Done" : live ? ". On now" : ""}`}
@@ -99,11 +120,23 @@ export function ClassCard({ o, timeZone, now }: { o: Occurrence; timeZone?: stri
             elevation: 0,
             paddingVertical: 12,
           },
+          // Cancelled (or the teacher's on leave): red, so it can't be mistaken for a class on.
+          called && {
+            backgroundColor: done ? mix(p.danger, p.bg, p.mode === "dark" ? 10 : 6) : p.dangerSoft,
+            borderWidth: StyleSheet.hairlineWidth * 3,
+            borderColor: mix(p.danger, p.bg, done ? 25 : 40),
+            borderLeftWidth: done ? StyleSheet.hairlineWidth * 3 : 5,
+            borderLeftColor: done ? mix(p.danger, p.bg, 25) : p.danger,
+          },
         ]}
       >
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <CourseTag color={o.color} label={`${o.course_code} · ${o.section_code}`} />
-          {done ? (
+          {called ? (
+            <T variant="caption" tone="danger" style={{ fontWeight: "700" }}>
+              {o.on_leave ? "Teacher on leave" : "Cancelled"}
+            </T>
+          ) : done ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Icon name="check" size={13} color={p.ink3} weight="bold" />
               <T variant="caption" tone="ink3">
@@ -122,7 +155,7 @@ export function ClassCard({ o, timeZone, now }: { o: Occurrence; timeZone?: stri
         </View>
         <T
           variant="headline"
-          tone={quiet ? "ink2" : "ink"}
+          tone={called ? "danger" : quiet ? "ink2" : "ink"}
           style={{ fontSize: 16, textDecorationLine: cancelled ? "line-through" : "none" }}
         >
           {o.course_title}
@@ -143,35 +176,35 @@ export function ClassCard({ o, timeZone, now }: { o: Occurrence; timeZone?: stri
         {change && done ? (
           // Over now: the reason is a footnote, not news.
           <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <Icon name={cancelled || o.day_off || o.on_leave ? "close" : "swap"} size={13} color={p.ink3} />
-            <T variant="caption" tone="ink3" numberOfLines={1} style={{ flex: 1 }}>
+            <Icon name={cancelled || o.day_off || o.on_leave ? "close" : "swap"} size={13} color={called ? p.danger : p.ink3} />
+            <T variant="caption" tone={called ? "danger" : "ink3"} numberOfLines={1} style={{ flex: 1 }}>
               {change.label}
             </T>
           </View>
         ) : change ? (
           <Pill label={change.label} tone={change.tone} icon={cancelled ? "close" : "swap"} />
         ) : null}
-        {(o.can_manage || o.rep_role) && done ? (
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={o.can_manage ? "Manage class" : "Cancel or shift"}
-            onPress={manage}
-            hitSlop={8}
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 4, marginTop: 2 }}
-          >
-            <Icon name="pencil" size={14} color={p.accentInk} />
-            <T variant="calloutStrong" tone="accentInk">
-              {o.can_manage ? "Manage class" : "Cancel or shift"}
-            </T>
-          </Press>
-        ) : o.can_manage || o.rep_role ? (
-          <Button
-            label={o.can_manage ? "Manage class" : "Cancel or shift"}
-            icon="pencil"
-            variant="secondary"
-            style={{ minHeight: 40, marginTop: 4 }}
-            onPress={manage}
-          />
+        {canChange || attend ? (
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+            {attend ? (
+              <Button
+                label="Take attendance"
+                icon="check"
+                variant={done || live ? "primary" : "secondary"}
+                style={{ minHeight: 40, flex: 1 }}
+                onPress={() => takeAttendance(o)}
+              />
+            ) : null}
+            {canChange ? (
+              <Button
+                label={o.can_manage ? (attend ? "Manage" : "Manage class") : "Cancel or shift"}
+                icon="pencil"
+                variant="secondary"
+                style={{ minHeight: 40, flex: attend ? 0 : 1 }}
+                onPress={manage}
+              />
+            ) : null}
+          </View>
         ) : null}
       </Card>
     </View>

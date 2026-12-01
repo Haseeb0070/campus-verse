@@ -9,7 +9,7 @@ import type { PublicationContext, Subscription } from "centrifuge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, appendFile, type UploadFile } from "./api";
 import { getRealtime, useRealtimeConnected } from "./realtime";
-import type { ChatMessage, ChatPerson, Conversation, Me, MessagePage, Reaction } from "./types";
+import type { ChatMessage, ChatPerson, Conversation, Me, MessagePage, Reaction, ReplyQuote } from "./types";
 
 type Pages = InfiniteData<MessagePage, number | undefined>;
 
@@ -133,6 +133,28 @@ function markDeleted(qc: QueryClient, conversationId: number, id: number) {
   );
 }
 
+/** How a message shows quoted above a reply to it. */
+export function quoteOf(m: ChatMessage): ReplyQuote {
+  return {
+    id: m.id,
+    sender_id: m.sender.id,
+    sender_name: m.sender.name,
+    body: m.body.length > 160 ? `${m.body.slice(0, 159)}…` : m.body,
+    deleted: m.deleted,
+    has_files: (m.attachments?.length ?? 0) > 0,
+  };
+}
+
+/** Block or unblock the other person in a one-to-one chat. */
+export async function setBlocked(conversationId: number, blocked: boolean) {
+  await apiFetch(`/api/chat/conversations/${conversationId}/block`, { method: "POST", body: JSON.stringify({ blocked }) });
+}
+
+/** Delete a one-to-one chat for yourself (the other person keeps theirs). */
+export async function deleteChat(conversationId: number) {
+  await apiFetch(`/api/chat/conversations/${conversationId}`, { method: "DELETE" });
+}
+
 export interface Typist {
   userId: string;
   name: string;
@@ -253,7 +275,7 @@ export function useChat(conversationId: number, me: Me | undefined) {
   }, []);
 
   const send = useCallback(
-    async (body: string, retryOf?: ChatMessage, files: UploadFile[] = []) => {
+    async (body: string, retryOf?: ChatMessage, files: UploadFile[] = [], replyTo?: ChatMessage | null) => {
       if (!me) return;
       const optimistic: ChatMessage = retryOf
         ? { ...retryOf, pending: true, failed: false }
@@ -276,6 +298,7 @@ export function useChat(conversationId: number, me: Me | undefined) {
               size: f.size ?? 0,
               content_type: f.type,
             })),
+            reply_to: replyTo ? quoteOf(replyTo) : null,
             pending: true,
           };
       if (!retryOf && files.length) filesFor.current.set(optimistic.client_id, files);
@@ -287,6 +310,7 @@ export function useChat(conversationId: number, me: Me | undefined) {
           const form = new FormData();
           form.append("client_id", optimistic.client_id);
           form.append("body", optimistic.body);
+          if (optimistic.reply_to) form.append("reply_to", String(optimistic.reply_to.id));
           toSend.forEach((f) => appendFile(form, "files", f));
           saved = await apiFetch<ChatMessage>(`/api/chat/conversations/${conversationId}/attachments`, {
             method: "POST",
@@ -295,7 +319,11 @@ export function useChat(conversationId: number, me: Me | undefined) {
         } else {
           saved = await apiFetch<ChatMessage>(`/api/chat/conversations/${conversationId}/messages`, {
             method: "POST",
-            body: JSON.stringify({ body: optimistic.body, client_id: optimistic.client_id }),
+            body: JSON.stringify({
+              body: optimistic.body,
+              client_id: optimistic.client_id,
+              reply_to: optimistic.reply_to?.id ?? null,
+            }),
           });
         }
         filesFor.current.delete(optimistic.client_id);

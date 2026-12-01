@@ -120,7 +120,10 @@ function Navigator() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: p.bg },
+          // Pushed screens: iOS keeps its native slide (and swipe back); Android gets a soft
+          // cross-fade with a slight rise, a little slower than its stock snap.
           animation: Platform.OS === "android" ? "fade_from_bottom" : "default",
+          animationDuration: 280,
         }}
       >
         <Stack.Protected guard={signedIn}>

@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Linking, View } from "react-native";
-import { changeOf, isOff, KIND, place } from "@/components/classes";
+import { canTakeAttendance, changeOf, isCancelled, isOff, KIND, place, takeAttendance } from "@/components/classes";
 import { AdminToday } from "@/components/AdminToday";
 import { Icon } from "@/components/Icon";
 import { Tile } from "@/components/Tile";
@@ -64,7 +64,7 @@ function ClassToday() {
         ) : next.isError && !next.data ? (
           <Failed onRetry={() => next.refetch()} />
         ) : next.data ? (
-          <UpNext o={next.data} tz={tz} today={today} now={now} chats={chats.data} />
+          <UpNext o={next.data} tz={tz} today={today} now={now} chats={chats.data} attendanceOn={me?.institution?.attendance_enabled} />
         ) : (
           <NothingNext />
         )}
@@ -76,7 +76,14 @@ function ClassToday() {
           ) : classes.isError && !classes.data ? (
             <Failed onRetry={() => classes.refetch()} />
           ) : classes.data?.length ? (
-            <TodayList list={classes.data} tz={tz} now={now} nextId={next.data?.date === today ? next.data : null} />
+            <TodayList
+              list={classes.data}
+              tz={tz}
+              now={now}
+              today={today}
+              attendanceOn={me?.institution?.attendance_enabled}
+              nextId={next.data?.date === today ? next.data : null}
+            />
           ) : (
             <Card>
               <T variant="body" tone="ink2">
@@ -102,12 +109,14 @@ function UpNext({
   today,
   now,
   chats,
+  attendanceOn,
 }: {
   o: Occurrence;
   tz?: string;
   today: string;
   now: number;
   chats?: Conversation[];
+  attendanceOn?: boolean;
 }) {
   const p = useTheme();
   const starts = new Date(o.starts_at).getTime();
@@ -126,6 +135,8 @@ function UpNext({
   const chat = chats?.find((c) => c.kind === "section" && c.section_id === o.section_id);
   const teacher = o.teachers[0];
   const manage = (o.can_manage || !!o.rep_role) && !isOff(o);
+  const attend = canTakeAttendance(o, today, attendanceOn);
+  const called = isCancelled(o);
 
   return (
     <View
@@ -160,9 +171,18 @@ function UpNext({
         <Fact icon={o.mode === "online" ? "online" : "location"} label={o.mode === "online" ? "Online" : "Room"} value={place(o)} />
       </View>
       {change ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: p.warnBg, borderRadius: 12, padding: 10 }}>
-          <Icon name="swap" size={16} color={p.warnInk} />
-          <T variant="calloutStrong" style={{ color: p.warnInk, flex: 1 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            backgroundColor: called ? p.dangerSoft : p.warnBg,
+            borderRadius: 12,
+            padding: 10,
+          }}
+        >
+          <Icon name={called ? "close" : "swap"} size={16} color={called ? p.danger : p.warnInk} />
+          <T variant="calloutStrong" style={{ color: called ? p.danger : p.warnInk, flex: 1 }}>
             {change.label}
           </T>
         </View>
@@ -192,6 +212,7 @@ function UpNext({
           />
         ) : null}
       </View>
+      {attend ? <Button label="Take attendance" icon="check" onPress={() => takeAttendance(o)} /> : null}
     </View>
   );
 }
@@ -257,7 +278,21 @@ function NothingNext() {
   );
 }
 
-function TodayList({ list, tz, now, nextId }: { list: Occurrence[]; tz?: string; now: number; nextId: Occurrence | null }) {
+function TodayList({
+  list,
+  tz,
+  now,
+  today,
+  attendanceOn,
+  nextId,
+}: {
+  list: Occurrence[];
+  tz?: string;
+  now: number;
+  today: string;
+  attendanceOn?: boolean;
+  nextId: Occurrence | null;
+}) {
   const p = useTheme();
   return (
     <Card padded={false}>
@@ -265,6 +300,8 @@ function TodayList({ list, tz, now, nextId }: { list: Occurrence[]; tz?: string;
         const done = new Date(o.ends_at).getTime() < now;
         const isNext = nextId?.meeting_id === o.meeting_id && nextId.starts_at === o.starts_at;
         const cancelled = isOff(o);
+        const called = isCancelled(o);
+        const attend = canTakeAttendance(o, today, attendanceOn);
         return (
           <View key={`${o.meeting_id}-${o.starts_at}`}>
             {i > 0 && <Divider />}
@@ -273,7 +310,16 @@ function TodayList({ list, tz, now, nextId }: { list: Occurrence[]; tz?: string;
               accessibilityRole="button"
               accessibilityLabel={`${formatTime(o.starts_at, tz)}, ${o.course_title}, ${place(o)}${cancelled ? ", cancelled" : done ? ", done" : isNext ? ", next" : ""}`}
               onPress={() => router.navigate("/timetable")}
-              style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, paddingHorizontal: 14, opacity: done || cancelled ? 0.55 : 1 }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 14,
+                paddingVertical: 12,
+                paddingHorizontal: 14,
+                // Cancelled reads red; over (or moved away) steps back.
+                backgroundColor: called ? p.dangerSoft : "transparent",
+                opacity: called ? 1 : done || cancelled ? 0.55 : 1,
+              }}
             >
               <View style={{ width: 46 }}>
                 <T variant="bodyStrong" style={{ fontVariant: ["tabular-nums"], fontWeight: "700" }}>
@@ -285,7 +331,7 @@ function TodayList({ list, tz, now, nextId }: { list: Occurrence[]; tz?: string;
               </View>
               <View style={{ flex: 1, gap: 2 }}>
                 <CourseTag color={o.color} label={`${o.course_code} · ${o.section_code}`} />
-                <T variant="bodyStrong" numberOfLines={1} style={{ textDecorationLine: cancelled ? "line-through" : "none" }}>
+                <T variant="bodyStrong" tone={called ? "danger" : "ink"} numberOfLines={1} style={{ textDecorationLine: cancelled ? "line-through" : "none" }}>
                   {o.course_title}
                 </T>
                 <T variant="callout" tone="ink3">
@@ -305,6 +351,17 @@ function TodayList({ list, tz, now, nextId }: { list: Occurrence[]; tz?: string;
                 <Pill label="Next" tone="accent" />
               ) : null}
             </Press>
+            {attend ? (
+              <View style={{ paddingHorizontal: 14, paddingBottom: 12, paddingLeft: 74 }}>
+                <Button
+                  label="Take attendance"
+                  icon="check"
+                  variant="secondary"
+                  style={{ minHeight: 38, alignSelf: "flex-start" }}
+                  onPress={() => takeAttendance(o)}
+                />
+              </View>
+            ) : null}
           </View>
         );
       })}

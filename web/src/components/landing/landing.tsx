@@ -452,7 +452,7 @@ const FAQ: [string, string][] = [
   ],
   [
     "Can I message a teacher or a classmate privately?",
-    "Yes, anyone you share a class with, and the campus office. Your first message goes as a request; once they accept, you can both write freely. If they decline, you can't message them again.",
+    "Yes: the students and teachers in your sections, your department's staff, and the college admins. Your first message goes as a request; once they accept, you can both write freely. If they decline, you can't message them again.",
   ],
   [
     "Who can read the section chat and notices?",

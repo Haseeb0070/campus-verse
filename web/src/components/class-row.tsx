@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { CheckIcon } from "@/components/icons";
-import { courseBg, formatDay, formatTime } from "@/lib/format";
+import { courseBg, formatDay, formatTime, todayIn } from "@/lib/format";
 import type { Occurrence, OccurrenceStatus } from "@/lib/types";
 
 const statusChip: Partial<Record<OccurrenceStatus, { label: string; className: string }>> = {
@@ -28,7 +28,7 @@ export function ClassRow({
   highlight?: boolean;
   /** The class has already ended: dim it and mark it done. */
   past?: boolean;
-  /** Offer "Attendance" on the section's classes that have started (when it's switched on). */
+  /** Offer "Attendance" on today's classes (pass whether the college has attendance on). */
   attendance?: boolean;
   /** Shown only for classes the viewer may change (teachers of the section, admins). */
   onManage?: (occ: Occurrence) => void;
@@ -39,6 +39,8 @@ export function ClassRow({
     : occ.on_leave
     ? { label: "Teacher on leave", className: "bg-danger/12 text-danger-ink" }
     : statusChip[occ.status] ?? (past ? { label: "Done", className: "bg-fill-strong text-ink-2" } : undefined);
+  // Called off outright (cancelled, or the teacher is on leave) reads red; a day off stays amber.
+  const called = !occ.day_off && (occ.status === "cancelled" || !!occ.on_leave);
   const faded = off || past;
   // Draw the Done check only when the class ends while the page is open, not on every load.
   const wasPast = useRef(past);
@@ -51,23 +53,27 @@ export function ClassRow({
   return (
     <li
       title={occ.source && occ.synced_at ? `From ${occ.source}, synced ${new Date(occ.synced_at).toLocaleString()}` : undefined}
-      className={`flex gap-3 rounded-row p-2.5 ${highlight ? "bg-fill-strong" : ""}`}
+      className={`flex gap-3 rounded-row p-2.5 ${called ? "bg-danger/8" : highlight ? "bg-fill-strong" : ""}`}
       aria-current={highlight ? "true" : undefined}
     >
       <span
         className={`w-12 shrink-0 pt-0.5 text-footnote font-semibold tabular-nums ${
-          faded ? "text-ink-3" : "text-ink-2"
+          called ? "text-danger-ink" : faded ? "text-ink-3" : "text-ink-2"
         }`}
       >
         {formatTime(occ.starts_at, timeZone)}
       </span>
       <span
-        className={`w-1 shrink-0 rounded-full ${courseBg[occ.color]} ${faded ? "opacity-40" : ""}`}
+        className={`w-1 shrink-0 rounded-full ${called ? "bg-danger" : `${courseBg[occ.color]} ${faded ? "opacity-40" : ""}`}`}
         aria-hidden="true"
       />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2">
-          <span className={`text-body font-semibold ${off ? "text-ink-2 line-through" : past ? "text-ink-2" : ""}`}>
+          <span
+            className={`text-body font-semibold ${
+              called ? "text-danger-ink line-through" : off ? "text-ink-2 line-through" : past ? "text-ink-2" : ""
+            }`}
+          >
             {occ.course_title}
           </span>
           {chip && (
@@ -76,12 +82,12 @@ export function ClassRow({
                 <CheckIcon className={`size-3 text-success-ink ${justEnded ? "draw" : ""}`} />
               )}
               {chip.label}
-              {!!occ.late_minutes && !off && (
+            </span>
+          )}
+          {!!occ.late_minutes && !off && (
             <span className="rounded-full bg-warning/18 px-2 py-0.5 text-caption font-semibold text-ink">
               Starts {occ.late_minutes} min late
             </span>
-          )}
-        </span>
           )}
         </span>
         <span className="block text-footnote text-ink-2">
@@ -111,7 +117,9 @@ export function ClassRow({
           Join
         </a>
       )}
-      {attendance && (occ.can_manage || occ.rep_role) && !off && new Date(occ.starts_at).getTime() <= Date.now() && (
+      {/* Any of today's classes, before or after it starts (as in the app): a teacher can get the
+          register ready, and the server takes it any time that day. */}
+      {attendance && (occ.can_manage || occ.rep_role) && !off && occ.date === todayIn(timeZone) && (
         <Link
           href={`/attendance?section=${occ.section_id}&date=${occ.date}&meeting=${occ.meeting_id}`}
           className="press self-center rounded-full bg-fill-strong px-3 py-1.5 text-footnote font-semibold inline-flex items-center justify-center max-sm:min-h-11"
@@ -119,7 +127,7 @@ export function ClassRow({
           Attendance
         </Link>
       )}
-      {onManage && (occ.can_manage || occ.rep_role) && !occ.day_off && !occ.on_leave && (
+      {onManage && (occ.can_manage || occ.rep_role) && !occ.day_off && !occ.on_leave && !past && (
         <button
           onClick={() => onManage(occ)}
           aria-label={`Change ${occ.course_title} ${occ.section_code} on ${occ.date}`}

@@ -3,7 +3,7 @@ import { router, Tabs } from "expo-router";
 import { Fragment } from "react";
 import * as Haptics from "expo-haptics";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import Animated, { ZoomIn } from "react-native-reanimated";
+import Animated, { useReducedMotion, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "@/components/Icon";
 import { useUnreadTotal } from "@/lib/chat";
@@ -24,8 +24,18 @@ const TABS: { name: string; label: string; icon: IconName }[] = [
 ];
 
 export default function TabsLayout() {
+  const reduced = useReducedMotion();
   return (
-    <Tabs screenOptions={{ headerShown: false, animation: "fade" }} tabBar={(props) => <TabBar {...props} />}>
+    <Tabs
+      // A soft cross-fade between tabs instead of a hard cut; each tab page then settles in
+      // (components/Screen.tsx). With Reduce Motion on, tabs switch at once.
+      screenOptions={{
+        headerShown: false,
+        animation: reduced ? "none" : "fade",
+        transitionSpec: { animation: "timing", config: { duration: 220 } },
+      }}
+      tabBar={(props) => <TabBar {...props} />}
+    >
       {TABS.map((t) => (
         <Tabs.Screen key={t.name} name={t.name} options={{ title: t.label }} />
       ))}

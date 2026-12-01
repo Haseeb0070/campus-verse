@@ -265,7 +265,7 @@ function ClassToday() {
                   key={`${occ.meeting_id}-${occ.date}-${occ.status}`}
                   occ={occ}
                   timeZone={tz}
-                  attendance
+                  attendance={me.data?.institution?.attendance_enabled}
                   past={new Date(occ.ends_at).getTime() <= now}
                   highlight={upNext?.meeting_id === occ.meeting_id && upNext.date === occ.date}
                 />

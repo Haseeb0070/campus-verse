@@ -12,11 +12,11 @@ from apps.core import realtime
 from apps.core.files import check_upload, store_upload
 from apps.enrollment.models import SectionEnrollment, TeacherAssignment
 from apps.governance import audit
-from apps.identity.models import User
-from apps.identity.roles import is_institution_admin
+from apps.identity.models import RoleAssignment, User
+from apps.identity.roles import coordinated_department_ids, is_institution_admin
 from apps.scheduling.services import member_section_ids
 
-from .models import Conversation, ConversationMember, Message, MessageReaction
+from .models import ChatBlock, Conversation, ConversationMember, Message, MessageReaction
 
 logger = logging.getLogger(__name__)
 
@@ -144,11 +144,14 @@ def conversations_for(user) -> list[ConversationSummary]:
         .select_related("section__offering__course")
         .distinct()
     )
-    read_marks = dict(
-        ConversationMember.objects.filter(user=user, conversation__in=conversations).values_list(
-            "conversation_id", "last_read_message_id"
-        )
-    )
+    mine = {
+        conv_id: (read, hidden, cleared)
+        for conv_id, read, hidden, cleared in ConversationMember.objects.filter(
+            user=user, conversation__in=conversations
+        ).values_list("conversation_id", "last_read_message_id", "hidden", "cleared_up_to")
+    }
+    read_marks = {conv_id: v[0] for conv_id, v in mine.items()}
+    cleared = {conv_id: v[2] for conv_id, v in mine.items()}
     moderated = set(
         TeacherAssignment.objects.filter(teacher=user).values_list("section_id", flat=True)
     )
@@ -156,11 +159,13 @@ def conversations_for(user) -> list[ConversationSummary]:
     summaries = []
     for conv in conversations:
         last = (
-            Message.objects.filter(conversation=conv)
+            Message.objects.filter(conversation=conv, id__gt=cleared.get(conv.pk, 0))
             .select_related("sender")
             .order_by("-id")
             .first()
         )
+        if conv.pk in mine and mine[conv.pk][1] and last is None:
+            continue  # deleted for this person, and nothing new since
         unread_qs = Message.objects.filter(
             conversation=conv, id__gt=read_marks.get(conv.pk, 0), deleted_at__isnull=True
         )
@@ -190,14 +195,17 @@ def _reactions() -> Prefetch:
     )
 
 
-def list_messages(conversation: Conversation, *, before_id: int | None = None, limit: int = 50):
-    """Newest `limit` messages (older than `before_id` if given), returned oldest first."""
+def list_messages(conversation: Conversation, *, before_id: int | None = None, limit: int = 50,
+                  after_id: int = 0):
+    """Newest `limit` messages (older than `before_id` if given, newer than `after_id`: what a
+    person who deleted the chat no longer sees), returned oldest first."""
     limit = max(1, min(limit, 100))
     qs = (
-        Message.objects.filter(conversation=conversation)
-        .select_related("sender")
+        Message.objects.filter(conversation=conversation, id__gt=after_id)
+        .select_related("sender", "reply_to__sender")
         .prefetch_related(
             "attachments",
+            "reply_to__attachments",
             _reactions(),
         )
     )
@@ -263,7 +271,7 @@ def _publish(channel: str, data: dict) -> None:
 
 
 def send_message(user, conversation: Conversation, *, body: str, client_id: uuid.UUID,
-                 uploads=()):
+                 uploads=(), reply_to_id: int | None = None):
     from .serializers import message_payload  # avoid a cycle with the API schemas
 
     if not can_access(user, conversation):
@@ -273,6 +281,8 @@ def send_message(user, conversation: Conversation, *, body: str, client_id: uuid
         if other is not None and not other.user.is_active:
             raise ValidationError("This person's account is no longer active, so they can't "
                                   "get messages.")
+        if other is not None:
+            check_not_blocked(user, other.user)
     from apps.core.ratelimit import limit
 
     limit(user, "chat", per_minute=30)
@@ -288,6 +298,15 @@ def send_message(user, conversation: Conversation, *, body: str, client_id: uuid
         raise ValidationError(f"Attach up to {MAX_ATTACHMENTS} files at a time.")
     for upload in uploads:  # the same checks as coursework: allow-list, real content, size
         check_upload(upload)
+    reply_to = None
+    if reply_to_id:
+        # Only a message in this chat that this person can see (not one they cleared).
+        reply_to = Message.objects.filter(
+            pk=reply_to_id, conversation=conversation, deleted_at__isnull=True,
+            id__gt=cleared_up_to(user, conversation),
+        ).first()
+        if reply_to is None:
+            raise ValidationError("The message you're replying to isn't here any more.")
 
     existing = Message.objects.filter(
         conversation=conversation, sender=user, client_id=client_id
@@ -306,6 +325,7 @@ def send_message(user, conversation: Conversation, *, body: str, client_id: uuid
                 sender=user,
                 client_id=client_id,
                 body=body,
+                reply_to=reply_to,
             )
             if uploads:
                 message.attachments.set([store_upload(user, u) for u in uploads])
@@ -345,18 +365,68 @@ def _shared_section_people(user) -> set[int]:
     return people - {user.pk}
 
 
-def _is_staff(user) -> bool:
-    return user.kind == User.Kind.STAFF or is_institution_admin(user)
+def _department_ids(user) -> set[int]:
+    """The departments someone belongs to: those of the courses they take or teach, and any
+    department they hold a role in (coordinators and other department staff)."""
+    ids = set(
+        Section.objects.filter(pk__in=member_section_ids(user)).values_list(
+            "offering__course__department_id", flat=True
+        )
+    )
+    ids |= set(
+        RoleAssignment.objects.filter(
+            user=user, institution_id=user.institution_id, department__isnull=False
+        ).values_list("department_id", flat=True)
+    )
+    return ids
+
+
+def _department_staff(institution_id, department_ids) -> set[int]:
+    if not department_ids:
+        return set()
+    return set(
+        RoleAssignment.objects.filter(
+            institution_id=institution_id, department_id__in=department_ids
+        ).values_list("user_id", flat=True)
+    )
+
+
+def _admin_ids(institution_id) -> set[int]:
+    return set(
+        RoleAssignment.objects.filter(
+            institution_id=institution_id, role=RoleAssignment.Role.INSTITUTION_ADMIN
+        ).values_list("user_id", flat=True)
+    )
+
+
+def reachable_ids(user) -> set[int] | None:
+    """Who this person may start a one-to-one chat with: students and teachers who share a
+    section with them, staff of their department(s), and the institution's admins. Department
+    staff reach the students and teachers of their departments in turn. None means anyone in
+    the institution (admins)."""
+    if user.institution_id is None:
+        return set()
+    if is_institution_admin(user):
+        return None
+    people = _shared_section_people(user)
+    people |= _department_staff(user.institution_id, _department_ids(user))
+    people |= _admin_ids(user.institution_id)
+    coordinated = coordinated_department_ids(user)
+    if coordinated:
+        from apps.administration.reports import department_people
+
+        people |= set(department_people(coordinated).values_list("pk", flat=True))
+    return people - {user.pk}
 
 
 def can_message(user, other) -> bool:
-    """Academic messaging, not open social DMs (SRS 5.10): people who share a section, or staff
-    and anyone in their institution."""
+    """Academic messaging, not open social DMs (SRS 5.10): see `reachable_ids`."""
     if other is None or other.pk == user.pk or not other.is_active:
         return False
     if other.institution_id != user.institution_id or user.institution_id is None:
         return False
-    return _is_staff(user) or _is_staff(other) or other.pk in _shared_section_people(user)
+    allowed = reachable_ids(user)
+    return allowed is None or other.pk in allowed
 
 
 def contacts(user, q: str = "", limit: int = 50) -> list:
@@ -364,12 +434,11 @@ def contacts(user, q: str = "", limit: int = 50) -> list:
     if user.institution_id is None:
         return []
     qs = User.objects.filter(institution_id=user.institution_id, is_active=True).exclude(pk=user.pk)
-    if not _is_staff(user):
-        staff_ids = set(
-            User.objects.filter(institution_id=user.institution_id, kind=User.Kind.STAFF)
-            .values_list("pk", flat=True)
-        )
-        qs = qs.filter(pk__in=_shared_section_people(user) | staff_ids)
+    allowed = reachable_ids(user)
+    if allowed is not None:
+        qs = qs.filter(pk__in=allowed)
+    # Someone who blocked you isn't offered.
+    qs = qs.exclude(pk__in=ChatBlock.objects.filter(blocked=user).values("blocker_id"))
     # Every word has to match somewhere, so "Muhammad Haseeb" finds first + last name.
     for word in (q or "").split()[:5]:
         qs = qs.filter(
@@ -390,8 +459,12 @@ def start_direct(user, other) -> Conversation:
     """Opens (or returns) the one-to-one chat with `other`. A new one starts as a message
     request from `user`. Reaching out to someone whose request is waiting for you, or whose
     request you declined, accepts it."""
+    if other is not None and ChatBlock.objects.filter(blocker=other, blocked=user).exists():
+        raise PermissionDenied("You can't message this person.")
     if not can_message(user, other):
-        raise PermissionDenied("You can only message people you share a class with, or staff.")
+        raise PermissionDenied(
+            "You can only message people in your sections, your department's staff, or admins."
+        )
     low, high = sorted((user.pk, other.pk))
     with transaction.atomic():
         conversation, created = Conversation.objects.get_or_create(
@@ -413,6 +486,10 @@ def start_direct(user, other) -> Conversation:
             and conversation.requested_by_id != user.pk
         ):
             _set_request(conversation, Conversation.Request.ACCEPTED)
+        # Reaching out again brings back a chat you deleted (with only what comes next).
+        ConversationMember.objects.filter(conversation=conversation, user=user, hidden=True).update(
+            hidden=False
+        )
     return conversation
 
 
@@ -549,6 +626,9 @@ def react(user, message: Message, emoji: str | None) -> list[dict]:
     if (conversation.kind == Conversation.Kind.DIRECT
             and conversation.request_status != Conversation.Request.ACCEPTED):
         raise PermissionDenied("Reactions open once the message request is accepted.")
+    other = other_member(user, conversation)
+    if other is not None:
+        check_not_blocked(user, other)
     if emoji is not None and emoji not in MessageReaction.EMOJIS:
         raise ValidationError("Pick one of the reactions offered.")
     limit(user, "react", per_minute=60)
@@ -601,3 +681,66 @@ def delete_message(user, message: Message) -> Message:
                 created_at__gte=message.created_at,
             ).update(body="Message deleted")
     return message
+
+
+# Blocking and deleting one-to-one chats --------------------------------------------------------
+
+
+def check_not_blocked(user, other) -> None:
+    if ChatBlock.objects.filter(blocker=user, blocked=other).exists():
+        raise PermissionDenied("You blocked this person. Unblock them to send a message.")
+    if ChatBlock.objects.filter(blocker=other, blocked=user).exists():
+        raise PermissionDenied("You can't message this person.")
+
+
+def is_blocked_by(user, other) -> bool:
+    """Whether `user` has blocked `other`."""
+    return other is not None and ChatBlock.objects.filter(blocker=user, blocked=other).exists()
+
+
+def set_blocked(user, conversation: Conversation, blocked: bool) -> None:
+    """Block (or unblock) the other person in a one-to-one chat. Blocking a request you haven't
+    answered also declines it."""
+    if not can_access(user, conversation) or conversation.kind != Conversation.Kind.DIRECT:
+        raise PermissionDenied("You can only block someone from a one-to-one chat.")
+    other = other_member(user, conversation)
+    if other is None:
+        raise PermissionDenied("There's no one to block here.")
+    if blocked:
+        ChatBlock.objects.get_or_create(
+            blocker=user, blocked=other, defaults={"institution_id": conversation.institution_id}
+        )
+        if awaiting_my_answer(user, conversation):
+            _set_request(conversation, Conversation.Request.DECLINED)
+    else:
+        ChatBlock.objects.filter(blocker=user, blocked=other).delete()
+
+
+def delete_for_me(user, conversation: Conversation) -> None:
+    """WhatsApp's "Delete chat": the one-to-one chat leaves your list and its history is cleared
+    for you. The other person keeps theirs. A new message brings the chat back, holding only
+    what's new."""
+    if not can_access(user, conversation) or conversation.kind != Conversation.Kind.DIRECT:
+        raise PermissionDenied("Only one-to-one chats can be deleted.")
+    newest = (
+        Message.objects.filter(conversation=conversation).order_by("-id")
+        .values_list("id", flat=True).first() or 0
+    )
+    member, _ = ConversationMember.objects.get_or_create(
+        conversation=conversation, user=user,
+        defaults={"institution_id": conversation.institution_id},
+    )
+    member.hidden = True
+    member.cleared_up_to = newest
+    member.last_read_message_id = max(member.last_read_message_id, newest)
+    member.save(update_fields=["hidden", "cleared_up_to", "last_read_message_id", "updated_at"])
+    if awaiting_my_answer(user, conversation):
+        _set_request(conversation, Conversation.Request.DECLINED)
+
+
+def cleared_up_to(user, conversation: Conversation) -> int:
+    """In a one-to-one chat this person deleted, the newest message they no longer see."""
+    if conversation.kind != Conversation.Kind.DIRECT:
+        return 0
+    return conversation.members.filter(user=user).values_list(
+        "cleared_up_to", flat=True).first() or 0

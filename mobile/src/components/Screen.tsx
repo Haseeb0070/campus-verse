@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNotifications } from "@/lib/notifications";
 import { useMe } from "@/lib/queries";
@@ -65,6 +66,23 @@ export function Screen({
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
 
+  // Switching to a tab: the page settles in (a quick fade up from slightly smaller) instead of
+  // snapping into place. Short, and skipped entirely with Reduce Motion on.
+  const reduced = useReducedMotion();
+  const settle = useSharedValue(1);
+  useFocusEffect(
+    useCallback(() => {
+      if (reduced) return;
+      settle.set(0);
+      settle.set(withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }));
+    }, [reduced, settle]),
+  );
+  const settled = useAnimatedStyle(() => ({
+    flex: 1,
+    opacity: 0.55 + 0.45 * settle.get(),
+    transform: [{ scale: 0.985 + 0.015 * settle.get() }],
+  }));
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await Promise.all((refreshKeys ?? []).map((queryKey) => qc.invalidateQueries({ queryKey })));
@@ -72,6 +90,8 @@ export function Screen({
   }, [qc, refreshKeys]);
 
   return (
+    <View style={{ flex: 1, backgroundColor: p.bg }}>
+    <Animated.View style={settled}>
     <ScrollView
       style={{ flex: 1, backgroundColor: p.bg }}
       contentContainerStyle={{ paddingBottom: 28 }}
@@ -122,5 +142,7 @@ export function Screen({
       {below}
       {children}
     </ScrollView>
+    </Animated.View>
+    </View>
   );
 }
