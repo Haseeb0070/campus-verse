@@ -58,6 +58,7 @@ export function DaysOff() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: KEY }),
         queryClient.invalidateQueries({ queryKey: ["timetable"] }),
+        queryClient.invalidateQueries({ queryKey: ["calendar-days-off"] }),
       ]);
       setMessage(`Classes are back on ${span(d)}. The notice about it was withdrawn.`);
     } catch (err) {
@@ -120,15 +121,15 @@ function DayOffRow({ day: d, past, onRemove }: { day: DayOff; past: boolean; onR
   );
 }
 
-function AddDaysOff({ onDone }: { onDone: (message?: string) => void }) {
+export function AddDaysOff({ onDone, initialDate }: { onDone: (message?: string) => void; initialDate?: string }) {
   const queryClient = useQueryClient();
   const options = useQuery({
     queryKey: [...KEY, "options"],
     queryFn: () => apiFetch<Options>("/api/manage/timetable/days-off/options"),
   });
   const opts = options.data;
-  const [from, setFrom] = useState(todayIso());
-  const [to, setTo] = useState(todayIso());
+  const [from, setFrom] = useState(initialDate ?? todayIso());
+  const [to, setTo] = useState(initialDate ?? todayIso());
   const [reason, setReason] = useState("");
   // "college", a department, or chosen classes. Coordinators start on their department.
   const [scope, setScope] = useState<"college" | "department" | "classes">("college");
@@ -163,6 +164,7 @@ function AddDaysOff({ onDone }: { onDone: (message?: string) => void }) {
         queryClient.invalidateQueries({ queryKey: KEY }),
         queryClient.invalidateQueries({ queryKey: ["timetable"] }),
         queryClient.invalidateQueries({ queryKey: ["notices"] }),
+        queryClient.invalidateQueries({ queryKey: ["calendar-days-off"] }),
       ]);
       const days = from === to ? formatDay(from, { weekday: "short", day: "numeric", month: "short" }) : "those days";
       onDone(`No classes on ${days}: ${reason.trim()}.${notify ? " Everyone affected has a notice." : ""}`);

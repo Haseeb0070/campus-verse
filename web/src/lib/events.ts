@@ -85,6 +85,24 @@ export function useEvents(start: string, end: string) {
   });
 }
 
+export interface CalendarDayOff {
+  id: number;
+  starts_on: string;
+  ends_on: string;
+  reason: string;
+  applies_to: string;
+  can_remove: boolean;
+}
+
+/** Days with no classes that matter to this person; can_add: they may mark days off. */
+export function useCalendarDaysOff(start: string, end: string) {
+  const params = new URLSearchParams({ start, end });
+  return useQuery({
+    queryKey: ["calendar-days-off", start, end],
+    queryFn: () => apiFetch<{ can_add: boolean; days: CalendarDayOff[] }>(`/api/timetable/days-off?${params}`),
+  });
+}
+
 export function useEvent(id: number) {
   return useQuery({
     queryKey: ["events", "one", id],

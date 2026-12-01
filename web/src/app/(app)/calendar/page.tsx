@@ -11,15 +11,19 @@ import {
   categoryLabels,
   categoryTone,
   dayKey,
+  useCalendarDaysOff,
   useEventAudiences,
   useEvents,
 } from "@/lib/events";
+import { AddDaysOff } from "@/components/manage/days-off";
 import type { EventCategory } from "@/lib/events";
 import { useAssignments, useMe } from "@/lib/queries";
 import { PageTitle } from "@/components/page-title";
 
 interface Item {
   key: string;
+  /** A day with no classes (not an event). */
+  dayOff?: boolean;
   href: string;
   title: string;
   category: EventCategory;
@@ -74,8 +78,9 @@ function ItemRow({ item, tz }: { item: Item; tz?: string }) {
             {item.cancelled ? "Cancelled" : item.where}
           </span>
         </span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold ${categoryTone[item.category]}`}>
-          {categoryLabels[item.category]}
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold ${
+          item.dayOff ? "bg-warning/18 text-ink" : categoryTone[item.category]}`}>
+          {item.dayOff ? "No classes" : categoryLabels[item.category]}
         </span>
       </Link>
     </li>
@@ -105,6 +110,9 @@ export default function CalendarPage() {
     new Date(`${rangeEnd}T00:00:00`).toISOString(),
   );
   const assignments = useAssignments();
+  const daysOff = useCalendarDaysOff(rangeStart, rangeEnd);
+  const [markingOff, setMarkingOff] = useState(false);
+  const [offMessage, setOffMessage] = useState<string | null>(null);
 
   const items = useMemo<Item[]>(() => {
     const fromEvents: Item[] = (events.data ?? []).map((e) => ({
@@ -119,11 +127,19 @@ export default function CalendarPage() {
         start: a.due_at, end: a.due_at, allDay: false, cancelled: false,
         where: `${a.course_code} · ${a.section_code}`,
       }));
+    // Days with no classes: all day, from the first day to the end of the last.
+    const fromDaysOff: Item[] = (daysOff.data?.days ?? []).map((d) => ({
+      key: `off${d.id}`, href: d.can_remove ? "/manage/days-off" : "/timetable", dayOff: true,
+      title: `No classes: ${d.reason}`, category: "holiday",
+      start: new Date(`${d.starts_on}T00:00:00`).toISOString(),
+      end: new Date(`${addDays(d.ends_on, 1)}T00:00:00`).toISOString(),
+      allDay: true, cancelled: false, where: d.applies_to,
+    }));
     const match = FILTERS.find((f) => f.key === filter)!.match;
-    return [...fromEvents, ...fromWork]
+    return [...fromDaysOff, ...fromEvents, ...fromWork]
       .filter((i) => match(i.category))
       .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start));
-  }, [events.data, assignments.data, filter]);
+  }, [events.data, assignments.data, daysOff.data, filter]);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Item[]>();
@@ -145,13 +161,30 @@ export default function CalendarPage() {
           <p className="text-body font-semibold text-ink-2">Exams, events, holidays and deadlines</p>
           <PageTitle className="mt-1 text-large-title font-bold" text="Calendar" />
         </div>
-        {canAdd && (
-          <Link href={addOn(selected)}
-            className="press inline-flex h-11 items-center rounded-full bg-accent px-5 text-body font-semibold text-on-accent">
-            Add event
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {daysOff.data?.can_add && (
+            <button onClick={() => { setMarkingOff((m) => !m); setOffMessage(null); }} aria-expanded={markingOff}
+              className="press inline-flex h-11 items-center rounded-full bg-fill-strong px-5 text-body font-semibold">
+              {markingOff ? "Close" : "Mark day off"}
+            </button>
+          )}
+          {canAdd && (
+            <Link href={addOn(selected)}
+              className="press inline-flex h-11 items-center rounded-full bg-accent px-5 text-body font-semibold text-on-accent">
+              Add event
+            </Link>
+          )}
+        </div>
       </header>
+
+      {offMessage && <p role="status" className="glass rounded-row px-4 py-3 text-footnote text-success-ink">{offMessage}</p>}
+      {markingOff && (
+        <section aria-label="Mark days with no classes" className="glass rounded-card p-4">
+          <p className="mb-2 px-1 text-headline font-semibold">No classes on…</p>
+          <AddDaysOff initialDate={selected >= today ? selected : today}
+            onDone={(text) => { setMarkingOff(false); if (text) setOffMessage(text); }} />
+        </section>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <ChipGroup label="View" value={view} onChange={setView}

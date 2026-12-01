@@ -163,3 +163,26 @@ def remove(user, off: NoClassDay) -> None:
                  changes={"from": str(off.starts_on), "to": str(off.ends_on),
                           "reason": off.reason})
     off.delete()
+
+
+def for_calendar(user, start: date, end: date) -> list[NoClassDay]:
+    """The days off between start and end that matter to this person: those covering any class
+    they're in or teach; for an admin, all of them; for a coordinator, their departments' too."""
+    from .services import member_section_ids
+
+    qs = list(NoClassDay.objects.filter(institution_id=user.institution_id, starts_on__lte=end,
+                                        ends_on__gte=start)
+              .prefetch_related("cohorts").select_related("department"))
+    if is_institution_admin(user):
+        return qs
+    mine = coordinated_department_ids(user)
+    sections = list(Section.objects.filter(pk__in=member_section_ids(user))
+                    .select_related("offering__course"))
+    return [off for off in qs
+            if (off.department_id is not None and off.department_id in mine)
+            or any(off.applies_to(s.cohort_id, s.offering.course.department_id)
+                   for s in sections)]
+
+
+def can_add(user) -> bool:
+    return is_institution_admin(user) or bool(coordinated_department_ids(user))

@@ -162,3 +162,19 @@ def test_people_without_the_role_cant_set_days_off(client, campus):
     client.force_login(campus.teacher)
     assert client.get(f"{URL}/options").status_code == 403
     assert add(client).status_code == 403
+
+
+def test_days_off_show_in_the_calendar_of_the_people_they_affect(client, campus, week, maths):
+    client.force_login(campus.admin)
+    add(client, department_id=maths.pk, reason="Maths week")
+    cal = "/api/timetable/days-off?start=2026-11-01&end=2026-11-30"
+    admin_view = client.get(cal).json()
+    assert admin_view["can_add"] is True and admin_view["days"][0]["applies_to"] == "Mathematics"
+    # Ayesha takes Maths: she sees it, but can't mark or remove days off.
+    client.force_login(campus.ayesha)
+    mine = client.get(cal).json()
+    assert mine["can_add"] is False
+    assert [(d["reason"], d["can_remove"]) for d in mine["days"]] == [("Maths week", False)]
+    # Hamza (3C) has no Maths: nothing for him.
+    client.force_login(campus.hamza)
+    assert client.get(cal).json()["days"] == []

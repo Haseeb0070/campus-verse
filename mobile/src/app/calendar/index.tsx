@@ -5,7 +5,15 @@ import { eventDay, EventRow } from "@/components/events";
 import { StackHeader } from "@/components/StackHeader";
 import { Icon } from "@/components/Icon";
 import { Card, Chip, CourseTag, Empty, Failed, IconButton, Press, Skeleton, T } from "@/components/ui";
-import { CATEGORY_LABEL, type CampusEvent, type EventCategory, useEventAudiences, useEvents } from "@/lib/events";
+import {
+  CATEGORY_LABEL,
+  type CalendarDayOff,
+  type CampusEvent,
+  type EventCategory,
+  useCalendarDaysOff,
+  useEventAudiences,
+  useEvents,
+} from "@/lib/events";
 import { addDays, formatDay, formatTime, todayIn } from "@/lib/format";
 import { useAssignments, useMe } from "@/lib/queries";
 import type { Assignment } from "@/lib/types";
@@ -23,9 +31,10 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "holiday", label: CATEGORY_LABEL.holiday },
 ];
 
-type Item = { kind: "event"; e: CampusEvent } | { kind: "due"; a: Assignment };
-const itemKey = (i: Item) => (i.kind === "event" ? `e${i.e.id}` : `a${i.a.id}`);
-const itemAt = (i: Item) => (i.kind === "event" ? i.e.starts_at : i.a.due_at);
+type Item = { kind: "event"; e: CampusEvent } | { kind: "due"; a: Assignment } | { kind: "off"; d: CalendarDayOff; day: string };
+const itemKey = (i: Item) => (i.kind === "event" ? `e${i.e.id}` : i.kind === "due" ? `a${i.a.id}` : `off${i.d.id}-${i.day}`);
+// Days with no classes come first on their day.
+const itemAt = (i: Item) => (i.kind === "event" ? i.e.starts_at : i.kind === "due" ? i.a.due_at : `${i.day}T00:00:00`);
 
 /** Exams, deadlines, events and holidays for the next four months, a day at a time, with work due. */
 export default function Calendar() {
@@ -38,6 +47,7 @@ export default function Calendar() {
     end: new Date(`${addDays(today, 120)}T00:00:00`).toISOString(),
   }));
   const query = useEvents(range.start, range.end);
+  const daysOff = useCalendarDaysOff(today, addDays(today, 120)).data?.days;
   // Coursework due shows with the deadlines, as on the website's calendar.
   const work = useAssignments().data;
   // Teachers and staff who may put events in front of someone get the add button.
@@ -47,7 +57,19 @@ export default function Calendar() {
     const keep = (e: CampusEvent) =>
       filter === "all" ? true : filter === "mine" ? e.my_status !== null : e.category === filter;
     const showWork = filter === "all" || filter === "deadline";
+    // A day off shows on each of its days (from today on).
+    const offDays: Item[] =
+      filter === "all" || filter === "holiday"
+        ? (daysOff ?? []).flatMap((d) => {
+            const days: Item[] = [];
+            for (let day = d.starts_on < today ? today : d.starts_on; day <= d.ends_on && days.length < 92; day = addDays(day, 1)) {
+              days.push({ kind: "off", d, day });
+            }
+            return days;
+          })
+        : [];
     const items: Item[] = [
+      ...offDays,
       ...(query.data ?? []).filter(keep).map((e) => ({ kind: "event" as const, e })),
       ...(showWork ? (work ?? []) : [])
         .filter((a) => a.status === "published" && a.due_at >= range.start && a.due_at < range.end)
@@ -56,12 +78,13 @@ export default function Calendar() {
     const byDay = new Map<string, Item[]>();
     for (const item of items) {
       // An event that started before today and is still on shows under today.
-      const own = item.kind === "event" ? eventDay(item.e, tz) : todayIn(tz, new Date(item.a.due_at));
+      const own =
+        item.kind === "off" ? item.day : item.kind === "event" ? eventDay(item.e, tz) : todayIn(tz, new Date(item.a.due_at));
       const day = own < today ? today : own;
       byDay.set(day, [...(byDay.get(day) ?? []), item]);
     }
     return [...byDay.entries()].map(([day, data]) => ({ day, data }));
-  }, [query.data, work, filter, tz, today, range]);
+  }, [query.data, work, daysOff, filter, tz, today, range]);
 
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
@@ -94,7 +117,9 @@ export default function Calendar() {
           </T>
         )}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-        renderItem={({ item }) => (item.kind === "event" ? <EventRow e={item.e} tz={tz} /> : <DueRow a={item.a} tz={tz} />)}
+        renderItem={({ item }) =>
+          item.kind === "event" ? <EventRow e={item.e} tz={tz} /> : item.kind === "due" ? <DueRow a={item.a} tz={tz} /> : <DayOffRow d={item.d} />
+        }
         ListEmptyComponent={
           query.isPending ? (
             <View style={{ gap: 10, marginTop: 16 }}>
@@ -118,6 +143,28 @@ export default function Calendar() {
           )
         }
       />
+    </View>
+  );
+}
+
+/** A day with no classes (exams, a holiday), set by the college or a department. */
+function DayOffRow({ d }: { d: CalendarDayOff }) {
+  const p = useTheme();
+  return (
+    <View accessible accessibilityLabel={`No classes: ${d.reason}, ${d.applies_to}`}>
+    <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: p.warnBg, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="calendar" size={20} color={p.warnInk} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T variant="bodyStrong" numberOfLines={2}>
+          No classes: {d.reason}
+        </T>
+        <T variant="callout" tone="ink3">
+          All day · {d.applies_to}
+        </T>
+      </View>
+    </Card>
     </View>
   );
 }

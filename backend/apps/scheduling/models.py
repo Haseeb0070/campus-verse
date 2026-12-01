@@ -157,6 +157,13 @@ class NoClassDay(InstitutionScopedModel):
     def __str__(self):
         return f"{self.starts_on}–{self.ends_on}: {self.reason}"
 
+    def applies_to(self, cohort_id, department_id) -> bool:
+        """Whether a class of this cohort, in a subject of this department, falls under it."""
+        ids = {c.pk for c in self.cohorts.all()}
+        if ids:
+            return cohort_id in ids
+        return self.department_id is None or self.department_id == department_id
+
     def covers(self, day, cohort_id, department_id) -> bool:
         """Whether a class of this cohort, in a subject of this department, is off that day."""
         if not self.starts_on <= day <= self.ends_on:

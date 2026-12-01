@@ -165,3 +165,20 @@ export function useEventAction(id: number) {
     },
   });
 }
+
+export interface CalendarDayOff {
+  id: number;
+  starts_on: string;
+  ends_on: string;
+  reason: string;
+  applies_to: string;
+  can_remove: boolean;
+}
+
+/** Days with no classes that matter to this person (web/src/lib/events.ts). */
+export function useCalendarDaysOff(start: string, end: string) {
+  return useQuery({
+    queryKey: ["calendar-days-off", start, end],
+    queryFn: () => apiFetch<{ can_add: boolean; days: CalendarDayOff[] }>(`/api/timetable/days-off?start=${start}&end=${end}`),
+  });
+}

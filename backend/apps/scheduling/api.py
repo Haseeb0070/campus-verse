@@ -181,3 +181,46 @@ def delete_change(request, change_id: int):
     except PermissionDenied as err:
         return Status(403, {"detail": str(err)})
     return Status(204, None)
+
+
+# Days with no classes, for the calendar --------------------------------------------------------
+
+
+class DaysOffQuery(Schema):
+    start: date
+    end: date
+
+
+class CalendarDayOffOut(Schema):
+    id: int
+    starts_on: date
+    ends_on: date
+    reason: str
+    applies_to: str
+    can_remove: bool
+
+
+class CalendarDaysOffOut(Schema):
+    can_add: bool
+    days: list[CalendarDayOffOut]
+
+
+@router.get("/days-off", response=CalendarDaysOffOut)
+def calendar_days_off(request, query: Query[DaysOffQuery]):
+    """Days with no classes that matter to the signed-in person, for the calendar. can_add: they
+    may mark days off (admins and department coordinators)."""
+    from . import days_off
+
+    if (query.end - query.start).days > 400:
+        raise HttpError(422, "Ask for a year at most.")
+    allowed = days_off.can_add(request.user)
+    days = []
+    for off in days_off.for_calendar(request.user, query.start, query.end):
+        cohorts = list(off.cohorts.all())
+        days.append({
+            "id": off.pk, "starts_on": off.starts_on, "ends_on": off.ends_on, "reason": off.reason,
+            "applies_to": ", ".join(c.label for c in cohorts) if cohorts
+            else off.department.name if off.department_id else "Whole college",
+            "can_remove": allowed and days_off.can_remove(request.user, off),
+        })
+    return {"can_add": allowed, "days": days}
