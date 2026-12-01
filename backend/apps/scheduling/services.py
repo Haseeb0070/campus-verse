@@ -12,7 +12,7 @@ from apps.core.models import AudienceScope
 from apps.enrollment.models import TeacherAssignment
 from apps.governance import audit
 
-from .models import ClassMeeting, Room, ScheduleChange
+from .models import ClassMeeting, NoClassDay, Room, ScheduleChange
 
 
 @dataclass
@@ -40,6 +40,7 @@ class Occurrence:
     can_manage: bool = False
     rep_role: str | None = None  # "cr" / "gr" when the viewer represents this class
     late_minutes: int = 0  # the teacher said they're running this late
+    day_off: bool = False  # the college set no classes that day (note holds the reason)
     # Where the class came from (FR-SCH-06): "Timetable import" or a sync source's name, and
     # when that import was applied. None for classes entered by hand.
     source: str | None = None
@@ -86,6 +87,11 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
         .select_related("new_room")
     )
     change_on = {(c.meeting_id, c.date): c for c in changes}
+    days_off = list(
+        NoClassDay.objects.filter(institution_id__in={m.institution_id for m in meetings},
+                                  starts_on__lte=end, ends_on__gte=start)
+        .prefetch_related("cohorts")
+    )
 
     def build(meeting, day, starts, ends, room, status="scheduled", note=""):
         section = meeting.section
@@ -133,6 +139,11 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
                     occ.moved_to = datetime.combine(
                         change.new_date, change.new_starts_at or meeting.starts_at, tzinfo=tz
                     )
+            off = next((d for d in days_off if d.institution_id == meeting.institution_id
+                        and d.covers(day, meeting.section.cohort_id)), None)
+            if off is not None:
+                occ.status, occ.note, occ.day_off, occ.change_id = (
+                    "cancelled", f"No classes: {off.reason}", True, None)
             result.append(occ)
         day += timedelta(days=1)
 
@@ -231,6 +242,16 @@ def conflicts(
     return found
 
 
+def day_off_for(meeting: ClassMeeting, day: date) -> NoClassDay | None:
+    """The no-class days covering this class on that date, if any."""
+    for off in (NoClassDay.objects.filter(institution_id=meeting.institution_id,
+                                          starts_on__lte=day, ends_on__gte=day)
+                .prefetch_related("cohorts")):
+        if off.covers(day, meeting.section.cohort_id):
+            return off
+    return None
+
+
 def change_text(meeting, change) -> tuple[str, str]:
     course = meeting.section.offering.course
     when = f"{change.date:%a %d %b}"
@@ -274,6 +295,9 @@ def change_class(
     if day.weekday() != meeting.weekday or not term.starts_on <= day <= term.ends_on:
         raise ValidationError("This class doesn't meet on that date.")
 
+    off = day_off_for(meeting, day)
+    if off is not None:
+        raise ValidationError(f"There are no classes that day ({off.reason}).")
     Status = ScheduleChange.Status
     if status == Status.CANCELLED:
         new_date = new_starts_at = new_ends_at = new_room = None
@@ -297,6 +321,9 @@ def change_class(
             raise ValidationError("The class has to end after it starts.")
         if new_date == day and starts == meeting.starts_at:
             raise ValidationError("Pick a different date or time.")
+        off = day_off_for(meeting, new_date)
+        if off is not None:
+            raise ValidationError(f"There are no classes on {new_date:%a %d %b} ({off.reason}).")
         clashes = conflicts(meeting, new_date, starts, ends, new_room or meeting.room)
         if clashes:
             raise ScheduleConflict(clashes)

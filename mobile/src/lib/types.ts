@@ -116,6 +116,8 @@ export interface Occurrence {
   teachers: string[];
   status: OccurrenceStatus;
   note: string;
+  /** The college set no classes that day (the note says why). */
+  day_off?: boolean;
   moved_to: string | null;
   moved_from: string | null;
   change_id: number | null;

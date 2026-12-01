@@ -124,3 +124,37 @@ class LateNotice(InstitutionScopedModel):
 
     def __str__(self):
         return f"{self.meeting} on {self.date}: {self.minutes} min late"
+
+
+class NoClassDay(InstitutionScopedModel):
+    """Days with no classes (exams, a holiday, an event), set by the college's admins: a single
+    date or a range, for the whole college or only some classes (cohorts). Classes on those days
+    show as off with the reason, reminders aren't sent, and nobody can move a class into them."""
+
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    reason = models.CharField(max_length=120)
+    # Empty: the whole college.
+    cohorts = models.ManyToManyField("academic.Cohort", blank=True, related_name="+")
+    # The notice that told everyone, withdrawn if the days are removed.
+    notice = models.ForeignKey("notices.Notice", null=True, blank=True,
+                               on_delete=models.SET_NULL, related_name="+")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["starts_on"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_on__gte=models.F("starts_on")),
+                                   name="no_class_days_in_order")
+        ]
+
+    def __str__(self):
+        return f"{self.starts_on}–{self.ends_on}: {self.reason}"
+
+    def covers(self, day, cohort_id) -> bool:
+        if not self.starts_on <= day <= self.ends_on:
+            return False
+        ids = {c.pk for c in self.cohorts.all()}
+        return not ids or cohort_id in ids

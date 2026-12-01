@@ -34,7 +34,9 @@ export function ClassRow({
   onManage?: (occ: Occurrence) => void;
 }) {
   const off = occ.status === "cancelled" || occ.status === "moved";
-  const chip = statusChip[occ.status] ?? (past ? { label: "Done", className: "bg-fill-strong text-ink-2" } : undefined);
+  const chip = occ.day_off
+    ? { label: "No classes", className: "bg-warning/18 text-ink" }
+    : statusChip[occ.status] ?? (past ? { label: "Done", className: "bg-fill-strong text-ink-2" } : undefined);
   const faded = off || past;
   // Draw the Done check only when the class ends while the page is open, not on every load.
   const wasPast = useRef(past);

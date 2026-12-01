@@ -1,6 +1,6 @@
 """Manage → Timetable: the regular week, edited by hand (apps.administration.timetable)."""
 
-from datetime import time
+from datetime import date, time
 
 from ninja import Router, Schema, Status
 
@@ -121,7 +121,7 @@ def add(request, payload: WeeklyIn):
     return _call(lambda: _save(request, None, payload))
 
 
-@router.put("/{meeting_id}",
+@router.put("/{int:meeting_id}",
             response={200: WeeklyClassOut, 403: ErrorOut, 404: ErrorOut, 409: ClashOut,
                       422: ErrorOut})
 def change(request, meeting_id: int, payload: WeeklyIn):
@@ -131,9 +131,84 @@ def change(request, meeting_id: int, payload: WeeklyIn):
     return _call(lambda: _save(request, meeting, payload))
 
 
-@router.delete("/{meeting_id}", response={204: None, 403: ErrorOut, 404: ErrorOut})
+@router.delete("/{int:meeting_id}", response={204: None, 403: ErrorOut, 404: ErrorOut})
 def remove(request, meeting_id: int):
     meeting = _meeting(request, meeting_id)
     if meeting is None:
         return Status(404, {"detail": "That class isn't on the timetable any more."})
     return _call(lambda: (timetable.remove(request.user, meeting), Status(204, None))[1])
+
+
+# Days with no classes ---------------------------------------------------------------------------
+
+
+class DayOffIn(Schema):
+    starts_on: date
+    ends_on: date
+    reason: str
+    cohort_ids: list[int] = []
+    notify: bool = True
+
+
+class DayOffOut(Schema):
+    id: int
+    starts_on: date
+    ends_on: date
+    reason: str
+    classes: list[str]
+    cohort_ids: list[int]
+    created_by: str | None
+
+
+class ClassOptionOut(Schema):
+    id: int
+    label: str
+
+
+def _day_off_out(off) -> dict:
+    cohorts = list(off.cohorts.all())
+    return {"id": off.pk, "starts_on": off.starts_on, "ends_on": off.ends_on, "reason": off.reason,
+            "classes": [c.label for c in cohorts], "cohort_ids": [c.pk for c in cohorts],
+            "created_by": (off.created_by.get_full_name() or off.created_by.email)
+            if off.created_by else None}
+
+
+@router.get("/days-off", response={200: list[DayOffOut], 403: ErrorOut})
+def days_off(request):
+    from apps.scheduling import days_off as service
+
+    return _call(lambda: [_day_off_out(o) for o in service.upcoming(request.user)])
+
+
+@router.get("/days-off/classes", response={200: list[ClassOptionOut], 403: ErrorOut})
+def day_off_classes(request):
+    """The classes a day off can be limited to."""
+    from apps.academic.models import Cohort
+    from apps.administration.people import require_admin
+
+    def go():
+        require_admin(request.user)
+        cohorts = Cohort.objects.filter(institution_id=request.user.institution_id,
+                                        status=Cohort.Status.ACTIVE).select_related("program")
+        return sorted(({"id": c.pk, "label": c.label} for c in cohorts), key=lambda c: c["label"])
+
+    return _call(go)
+
+
+@router.post("/days-off", response={201: DayOffOut, 403: ErrorOut, 422: ErrorOut})
+def add_days_off(request, payload: DayOffIn):
+    from apps.scheduling import days_off as service
+
+    return _call(lambda: Status(201, _day_off_out(service.add(request.user, **payload.dict()))))
+
+
+@router.delete("/days-off/{int:day_off_id}", response={204: None, 403: ErrorOut, 404: ErrorOut})
+def remove_days_off(request, day_off_id: int):
+    from apps.scheduling import days_off as service
+    from apps.scheduling.models import NoClassDay
+
+    off = NoClassDay.objects.filter(pk=day_off_id,
+                                    institution_id=request.user.institution_id).first()
+    if off is None:
+        return Status(404, {"detail": "Those days aren't set any more."})
+    return _call(lambda: (service.remove(request.user, off), Status(204, None))[1])

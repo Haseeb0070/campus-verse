@@ -292,7 +292,7 @@ function TodayList({ list, tz, now, nextId }: { list: Occurrence[]; tz?: string;
                 </T>
               </View>
               {cancelled ? (
-                <Pill label={o.status === "moved" ? "Moved" : "Cancelled"} tone="danger" />
+                <Pill label={o.day_off ? "No classes" : o.status === "moved" ? "Moved" : "Cancelled"} tone={o.day_off ? "warn" : "danger"} />
               ) : done ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Icon name="check" size={14} color={p.ink3} />

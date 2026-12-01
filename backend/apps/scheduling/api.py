@@ -41,6 +41,7 @@ class OccurrenceOut(Schema):
     can_manage: bool
     rep_role: str | None = None
     late_minutes: int = 0
+    day_off: bool = False
     source: str | None = None
     synced_at: datetime | None = None
 
