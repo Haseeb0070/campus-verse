@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, ScrollView, TextInput, View } from "react-native";
 import { Icon } from "@/components/Icon";
+import { Tile } from "@/components/Tile";
 import { StackHeader } from "@/components/StackHeader";
 import { Card, Chip, CourseTag, Empty, Failed, IconButton, Press, Skeleton, T } from "@/components/ui";
 import { relativeTime } from "@/lib/format";
@@ -125,7 +126,6 @@ export default function Resources() {
 }
 
 function ResourceRow({ r }: { r: Resource }) {
-  const p = useTheme();
   const isLink = !r.file && !!r.url;
   return (
     <Press
@@ -135,9 +135,7 @@ function ResourceRow({ r }: { r: Resource }) {
       onPress={() => router.push({ pathname: "/resources/[id]", params: { id: String(r.id) } })}
     >
       <Card style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-        <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
-          <Icon name={isLink ? "online" : "file"} size={20} color={p.accentInk} />
-        </View>
+        <Tile icon={isLink ? "link" : "file"} tone="study" size={40} />
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <CourseTag color={r.color} label={r.course_code} />

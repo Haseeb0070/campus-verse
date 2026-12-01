@@ -4,6 +4,7 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "@/components/Icon";
+import { Tile } from "@/components/Tile";
 import { ManageNotAllowed } from "@/components/manage-bits";
 import { StackHeader } from "@/components/StackHeader";
 import { Button, Card, Divider, Failed, Press, SectionHeader, Skeleton, T } from "@/components/ui";
@@ -123,9 +124,7 @@ function AreaRow({ area }: { area: Area }) {
       onPress={() => router.push(area.href as Href)}
       style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 14, paddingVertical: 12, minHeight: 60 }}
     >
-      <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={area.icon} size={18} color={p.accentInk} />
-      </View>
+      <Tile icon={area.icon} tone="admin" size={34} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T variant="bodyStrong">{area.label}</T>
         <T variant="callout" tone="ink3" numberOfLines={2}>

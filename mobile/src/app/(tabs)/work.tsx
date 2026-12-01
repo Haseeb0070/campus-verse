@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Stagger } from "@/components/Stagger";
 import { View } from "react-native";
 import { Icon } from "@/components/Icon";
+import { Tile } from "@/components/Tile";
 import { HeaderActions, Screen } from "@/components/Screen";
 import { Button, Card, CourseTag, Empty, Failed, Press, Segmented, Skeleton, T } from "@/components/ui";
 import { formatDateTime, relativeTime } from "@/lib/format";
@@ -171,9 +172,7 @@ function ProgressLink() {
       </T>
       <Press accessibilityRole="button" onPress={() => router.push("/resources")}>
         <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="file" size={20} color={p.accentInk} />
-          </View>
+          <Tile icon="books" tone="study" size={40} />
           <View style={{ flex: 1 }}>
             <T variant="bodyStrong">Course materials</T>
             <T variant="callout" tone="ink3">
@@ -185,9 +184,7 @@ function ProgressLink() {
       </Press>
       <Press accessibilityRole="button" onPress={() => router.push("/progress")}>
         <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="chart" size={20} color={p.accentInk} />
-          </View>
+          <Tile icon="chartUp" tone="study" size={40} />
           <View style={{ flex: 1 }}>
             <T variant="bodyStrong">Released marks and attendance</T>
             <T variant="callout" tone="ink3">

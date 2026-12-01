@@ -4,6 +4,7 @@ import { Linking, View } from "react-native";
 import { changeOf, isOff, KIND, place } from "@/components/classes";
 import { AdminToday } from "@/components/AdminToday";
 import { Icon } from "@/components/Icon";
+import { Tile } from "@/components/Tile";
 import { HeaderActions, Screen } from "@/components/Screen";
 import { Button, Card, CourseTag, Divider, Failed, Pill, Press, SectionHeader, Skeleton, T } from "@/components/ui";
 import { useConversations } from "@/lib/chat";
@@ -335,9 +336,7 @@ function DueSoon({ list, pending, tz }: { list?: Assignment[]; pending: boolean;
             onPress={() => router.push({ pathname: "/assignment/[id]", params: { id: String(a.id) } })}
           >
             <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-              <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
-                <Icon name="clipboard" size={20} color={p.accentInk} />
-              </View>
+              <Tile icon="clipboard" tone="study" size={40} />
               <View style={{ flex: 1, gap: 2 }}>
                 <CourseTag color={a.color} label={a.course_code} />
                 <T variant="bodyStrong" numberOfLines={1}>
@@ -405,9 +404,7 @@ function FeedPeek() {
         onPress={() => router.push("/feed")}
       >
         <Card style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="chat" size={20} color={p.accentInk} />
-          </View>
+          <Tile icon="chats" tone="campus" size={40} />
           <View style={{ flex: 1 }}>
             {post ? (
               <>

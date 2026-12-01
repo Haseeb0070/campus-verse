@@ -61,9 +61,8 @@ export function AdminToday() {
         <div>
           <h1 className="flex items-center gap-3 text-large-title font-bold">
             <DayIcon
-              className={`rise size-8 shrink-0 [&_.duo]:[fill-opacity:0.3] ${
-                DayIcon === MoonIcon ? "text-accent-ink [&_path]:fill-current [&_path]:[fill-opacity:0.2]" : "text-warning"
-              }`}
+              weight="duotone"
+              className={`rise size-8 shrink-0 ${DayIcon === MoonIcon ? "text-accent-ink" : "text-warning"}`}
             />
             <BlurText
               key={me?.first_name ?? ""}

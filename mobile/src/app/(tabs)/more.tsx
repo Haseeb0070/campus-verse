@@ -1,6 +1,7 @@
 import { router, type Href } from "expo-router";
 import { View } from "react-native";
 import { Icon, type IconName } from "@/components/Icon";
+import { Tile, type TileTone } from "@/components/Tile";
 import { HeaderActions, Screen } from "@/components/Screen";
 import { tourTapped, useTour, useTourTarget } from "@/components/Tour";
 import { Stagger } from "@/components/Stagger";
@@ -27,19 +28,19 @@ export default function More() {
 
   const campus: Item[] = [
     // Notices is its own tab for admins without classes; for everyone else it lives here.
-    ...(hasClasses ? [{ icon: "pin" as const, label: "Notices", detail: "From your teachers, department and campus", href: "/notices" as Href }] : []),
-    { icon: "heart", label: "Feed", detail: "Posts and questions from your campus", href: "/feed" },
-    { icon: "calendar", label: "Calendar", detail: "Events, exams and holidays", href: "/calendar" },
-    { icon: "file", label: "Resources", detail: "Slides, notes and readings", href: "/resources" },
+    ...(hasClasses ? [{ icon: "megaphone" as const, label: "Notices", detail: "From your teachers, department and campus", href: "/notices" as Href }] : []),
+    { icon: "chats", label: "Feed", detail: "Posts and questions from your campus", href: "/feed" },
+    { icon: "calendarDots", label: "Calendar", detail: "Events, exams and holidays", href: "/calendar" },
+    { icon: "books", label: "Resources", detail: "Slides, notes and readings", href: "/resources" },
     { icon: "search", label: "Search", detail: "People, messages, notices and work", href: "/search" },
   ];
   const study: Item[] = [
     ...(me?.kind === "student"
-      ? [{ icon: "chart" as const, label: "Marks and attendance", detail: "Your progress in every subject", href: "/progress" as Href }]
+      ? [{ icon: "chartUp" as const, label: "Marks and attendance", detail: "Your progress in every subject", href: "/progress" as Href }]
       : []),
     ...(teaches ? [{ icon: "people" as const, label: "Your subjects", detail: "Rosters, CR and GR", href: "/subjects" as Href }] : []),
     ...(me?.institution?.attendance_enabled && (teaches || isRep)
-      ? [{ icon: "check" as const, label: "Take attendance", detail: "Mark a class present, late or absent", href: "/attendance" as Href }]
+      ? [{ icon: "checklist" as const, label: "Take attendance", detail: "Mark a class present, late or absent", href: "/attendance" as Href }]
       : []),
     ...(teaches || isRep
       ? [{ icon: "swap" as const, label: "Class requests", detail: "Cancel or shift on CR and GR call", href: "/requests" as Href, badge: waiting }]
@@ -55,15 +56,15 @@ export default function More() {
   ];
   const you: Item[] = [
     { icon: "bell", label: "Notifications", detail: "Everything that happened", href: "/notifications" },
-    { icon: "user", label: "Profile and settings", detail: "Light or dark, notifications, your name", href: "/profile" },
-    { icon: "moon", label: "Account and security", detail: "Password and two-step sign-in", href: "/security" },
-    { icon: "star", label: "Guided tour", detail: "A step-by-step look at everything here", href: "/more", onPress: () => tour.start() },
+    { icon: "userCircle", label: "Profile and settings", detail: "Light or dark, notifications, your name", href: "/profile" },
+    { icon: "shield", label: "Account and security", detail: "Password and two-step sign-in", href: "/security" },
+    { icon: "compass", label: "Guided tour", detail: "A step-by-step look at everything here", href: "/more", onPress: () => tour.start() },
   ];
-  const groups: [string, Item[]][] = [
-    ["Campus", campus],
-    ["Study", study],
-    ["Administration", admin],
-    ["You", you],
+  const groups: [string, TileTone, Item[]][] = [
+    ["Campus", "campus", campus],
+    ["Study", "study", study],
+    ["Administration", "admin", admin],
+    ["You", "you", you],
   ];
 
   let index = 0;
@@ -71,8 +72,8 @@ export default function More() {
     <Screen title="More" actions={<HeaderActions profile />} verse={false}>
       <View style={{ paddingHorizontal: 16, gap: 22, paddingBottom: 24 }}>
         {groups
-          .filter(([, items]) => items.length > 0)
-          .map(([title, items]) => (
+          .filter(([, , items]) => items.length > 0)
+          .map(([title, tone, items]) => (
             <View key={title} style={{ gap: 8 }}>
               <T variant="eyebrow" tone="ink2" style={{ paddingHorizontal: 4, textTransform: "uppercase" }}>
                 {title}
@@ -80,8 +81,8 @@ export default function More() {
               <Card padded={false}>
                 {items.map((item, i) => (
                   <Stagger key={item.label} index={index++}>
-                    {i > 0 ? <Divider inset={60} /> : null}
-                    <Row item={item} />
+                    {i > 0 ? <Divider inset={58} /> : null}
+                    <Row item={item} tone={tone} />
                   </Stagger>
                 ))}
               </Card>
@@ -92,7 +93,7 @@ export default function More() {
   );
 }
 
-function Row({ item }: { item: Item }) {
+function Row({ item, tone }: { item: Item; tone: TileTone }) {
   const p = useTheme();
   const spot = useTourTarget(`more:${String(item.href)}`);
   return (
@@ -108,9 +109,7 @@ function Row({ item }: { item: Item }) {
       }}
       style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, paddingHorizontal: 14, minHeight: 60 }}
     >
-      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: p.accentSoft, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={item.icon} size={19} color={p.accentInk} />
-      </View>
+      <Tile icon={item.icon} tone={tone} />
       <View style={{ flex: 1 }}>
         <T variant="bodyStrong">{item.label}</T>
         <T variant="callout" tone="ink2" numberOfLines={1}>

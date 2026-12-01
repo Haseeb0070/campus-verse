@@ -294,18 +294,29 @@
   animation: cv-pulse 1.2s ease-in-out infinite;
 }
 
-/* Two-tone icons: an icon's body shape (marked .duo) fills softly when its link is the current
-   page, and the icon settles with a small pop as it becomes current. In the base layer so a
-   utility such as [&_.duo]:[fill-opacity:0.3] can fill a standalone icon. */
+/* Icons (components/icons.tsx): each is a regular and a filled Phosphor glyph stacked. The filled
+   one shows inside the current page's link, and the icon settles with a small pop as it becomes
+   current. */
 @layer base {
-  .duo {
-    fill: currentColor;
-    fill-opacity: 0;
-    transition: fill-opacity 200ms ease-out;
+  .cv-icon {
+    display: inline-grid;
+    flex: none;
   }
 
-  [aria-current="page"] .duo {
-    fill-opacity: 0.24;
+  .cv-icon > svg {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 100%;
+    transition: opacity 180ms ease-out;
+  }
+
+  .cv-icon-fill,
+  [aria-current="page"] .cv-icon-line {
+    opacity: 0;
+  }
+
+  [aria-current="page"] .cv-icon-fill {
+    opacity: 1;
   }
 
   /* Browsers size a fieldset to its widest child (min-width: min-content), so a file input or a
@@ -324,7 +335,7 @@
   }
 }
 
-[aria-current="page"] svg:has(.duo) {
+[aria-current="page"] .cv-icon {
   animation: cv-icon-pop 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -547,7 +558,7 @@
   .check-pop,
   .pop,
   .rise,
-  [aria-current="page"] svg:has(.duo) {
+  [aria-current="page"] .cv-icon {
     animation: none;
   }
   .pulse-dot,

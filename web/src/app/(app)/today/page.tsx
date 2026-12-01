@@ -107,9 +107,8 @@ function ClassToday() {
         <div>
           <h1 className="flex items-center gap-3 text-large-title font-bold">
             <DayIcon
-              className={`rise size-8 shrink-0 [&_.duo]:[fill-opacity:0.3] ${
-                DayIcon === MoonIcon ? "text-accent-ink [&_path]:fill-current [&_path]:[fill-opacity:0.2]" : "text-warning"
-              }`}
+              weight="duotone"
+              className={`rise size-8 shrink-0 ${DayIcon === MoonIcon ? "text-accent-ink" : "text-warning"}`}
             />
             {/* Words settle in once, like ink taking; keyed so the name animates when it arrives. */}
             <BlurText
@@ -405,7 +404,7 @@ function EmptyNote({
   return (
     <div className="flex items-center gap-3.5 px-5 py-4">
       <span className={`grid size-11 shrink-0 place-items-center rounded-full ${tone}`}>
-        <Icon className={`size-5 [&_.duo]:[fill-opacity:0.24] ${draw ? "draw" : ""}`} />
+        <Icon className={`size-5 ${draw ? "draw" : ""}`} />
       </span>
       <span className="min-w-0">
         <span className="block text-body font-semibold">{title}</span>

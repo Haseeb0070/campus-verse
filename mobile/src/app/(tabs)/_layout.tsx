@@ -17,7 +17,7 @@ const TABS: { name: string; label: string; icon: IconName }[] = [
   { name: "index", label: "Today", icon: "home" },
   { name: "timetable", label: "Timetable", icon: "calendar" },
   { name: "chat", label: "Chat", icon: "chat" },
-  { name: "notices", label: "Notices", icon: "pin" },
+  { name: "notices", label: "Notices", icon: "megaphone" },
   { name: "work", label: "Work", icon: "clipboard" },
   // Everything else (notices, feed, calendar, resources, progress, requests, Manage, settings).
   { name: "more", label: "More", icon: "more" },
@@ -87,7 +87,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               style={{ flex: 1, alignItems: "center", gap: 4, paddingTop: 8, paddingBottom: 4, minHeight: 52 }}
             >
               <View style={{ width: 56, height: 32, alignItems: "center", justifyContent: "center" }}>
-                <Icon name="arch" color={p.onSideMuted} />
+                <Icon name="arch" size={22} color={p.onSideMuted} />
               </View>
               <Text style={{ fontFamily: font.medium, fontSize: 11, color: p.onSideMuted }}>{manageLabel}</Text>
             </Pressable>
@@ -116,7 +116,10 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
                   style={[StyleSheet.absoluteFill, { borderRadius: 16, borderCurve: "continuous", backgroundColor: p.active }]}
                 />
               ) : null}
-              <Icon name={tab.icon} color={focused ? p.onActive : p.onSideMuted} />
+              {/* Above the pill: on the web the pill's entering animation stacks it over the icon. */}
+              <View style={{ zIndex: 1 }}>
+                <Icon name={tab.icon} size={22} color={focused ? p.onActive : p.onSideMuted} weight={focused ? "fill" : "regular"} />
+              </View>
               {badge ? (
                 <View
                   style={{
