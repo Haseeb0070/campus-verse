@@ -42,6 +42,7 @@ class OccurrenceOut(Schema):
     rep_role: str | None = None
     late_minutes: int = 0
     day_off: bool = False
+    on_leave: bool = False
     source: str | None = None
     synced_at: datetime | None = None
 
@@ -224,3 +225,68 @@ def calendar_days_off(request, query: Query[DaysOffQuery]):
             "can_remove": allowed and days_off.can_remove(request.user, off),
         })
     return {"can_add": allowed, "days": days}
+
+
+# Teacher leave ---------------------------------------------------------------------------------
+
+
+class LeaveOut(Schema):
+    id: int
+    starts_on: date
+    ends_on: date
+    reason: str
+
+
+class MyLeaveOut(Schema):
+    can_add: bool
+    leave: list[LeaveOut]
+
+
+class LeaveIn(Schema):
+    starts_on: date
+    ends_on: date
+    reason: str = ""
+
+
+class LeaveAddedOut(Schema):
+    leave: LeaveOut
+    classes: int
+
+
+@router.get("/leave", response=MyLeaveOut)
+def my_leave(request):
+    """The signed-in teacher's leave, from a week ago on. can_add: they teach, so may mark it."""
+    from . import leave
+
+    return {"can_add": leave.can_add(request.user), "leave": leave.mine(request.user)}
+
+
+@router.post("/leave", response={201: LeaveAddedOut, 403: ErrorOut, 422: ErrorOut})
+def add_leave(request, payload: LeaveIn):
+    """Mark leave: every class the teacher has those days is cancelled and its students told."""
+    from . import leave
+
+    try:
+        added, count = leave.add(request.user, starts_on=payload.starts_on,
+                                 ends_on=payload.ends_on, reason=payload.reason)
+    except PermissionDenied as err:
+        return Status(403, {"detail": str(err)})
+    except ValidationError as err:
+        return Status(422, {"detail": err.messages[0]})
+    return Status(201, {"leave": added, "classes": count})
+
+
+@router.delete("/leave/{leave_id}", response={204: None, 403: ErrorOut, 404: ErrorOut})
+def remove_leave(request, leave_id: int):
+    """Back after all: the classes are on again and the notice is withdrawn."""
+    from . import leave
+    from .models import TeacherLeave
+
+    found = TeacherLeave.objects.filter(pk=leave_id, teacher=request.user).first()
+    if found is None:
+        return Status(404, {"detail": "Leave not found"})
+    try:
+        leave.remove(request.user, found)
+    except PermissionDenied as err:
+        return Status(403, {"detail": str(err)})
+    return Status(204, None)

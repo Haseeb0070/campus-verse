@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChangeClassDialog } from "@/components/change-class-dialog";
 import { ClassRow } from "@/components/class-row";
+import { MyLeavePanel, useMyLeave } from "@/components/my-leave";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { addDays, formatDay, relativeTime, startOfWeek, todayIn } from "@/lib/format";
 import { useMe, useTimetable } from "@/lib/queries";
@@ -17,6 +18,8 @@ export default function TimetablePage() {
   const [weekStart, setWeekStart] = useState(thisWeek);
   const [managing, setManaging] = useState<Occurrence | null>(null);
   const week = useTimetable(weekStart, 7);
+  const leave = useMyLeave();
+  const [markingLeave, setMarkingLeave] = useState(false);
 
   const byDay = new Map<string, Occurrence[]>();
   for (const occ of week.data ?? []) byDay.set(occ.date, [...(byDay.get(occ.date) ?? []), occ]);
@@ -41,6 +44,16 @@ export default function TimetablePage() {
           <p className="text-body font-semibold text-ink-2">{rangeLabel}</p>
           <PageTitle className="mt-1 text-large-title font-bold" text="Timetable" />
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {leave.data?.can_add && (
+          <button
+            onClick={() => setMarkingLeave((open) => !open)}
+            aria-expanded={markingLeave}
+            className="press glass h-12 rounded-full px-4 text-footnote font-semibold max-sm:h-13"
+          >
+            {markingLeave ? "Close" : "Mark leave"}
+          </button>
+        )}
         <div className="glass flex items-center gap-1 rounded-full p-1">
           <button
             onClick={() => setWeekStart(addDays(weekStart, -7))}
@@ -64,7 +77,10 @@ export default function TimetablePage() {
             <ChevronRightIcon className="size-5" />
           </button>
         </div>
+        </div>
       </header>
+
+      <MyLeavePanel adding={markingLeave} onAdding={setMarkingLeave} />
 
       {latest && (
         <p className="-mt-2 px-1 text-footnote text-ink-2">

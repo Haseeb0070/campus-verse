@@ -12,7 +12,7 @@ from apps.core.models import AudienceScope
 from apps.enrollment.models import TeacherAssignment
 from apps.governance import audit
 
-from .models import ClassMeeting, NoClassDay, Room, ScheduleChange
+from .models import ClassMeeting, NoClassDay, Room, ScheduleChange, TeacherLeave
 
 
 @dataclass
@@ -41,6 +41,7 @@ class Occurrence:
     rep_role: str | None = None  # "cr" / "gr" when the viewer represents this class
     late_minutes: int = 0  # the teacher said they're running this late
     day_off: bool = False  # the college set no classes that day (note holds the reason)
+    on_leave: bool = False  # cancelled because the teacher is on leave (note says so)
     # Where the class came from (FR-SCH-06): "Timetable import" or a sync source's name, and
     # when that import was applied. None for classes entered by hand.
     source: str | None = None
@@ -92,6 +93,12 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
                                   starts_on__lte=end, ends_on__gte=start)
         .prefetch_related("cohorts")
     )
+    from . import leave as teacher_leave
+
+    leaves = list(TeacherLeave.objects.filter(
+        teacher_id__in={a.teacher_id for m in meetings
+                        for a in m.section.teacher_assignments.all()},
+        starts_on__lte=end, ends_on__gte=start))
 
     def build(meeting, day, starts, ends, room, status="scheduled", note=""):
         section = meeting.section
@@ -145,6 +152,11 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
             if off is not None:
                 occ.status, occ.note, occ.day_off, occ.change_id = (
                     "cancelled", f"No classes: {off.reason}", True, None)
+            elif occ.status != "moved":
+                away = teacher_leave.covering(leaves, day, occ.teacher_ids)
+                if away is not None:
+                    occ.status, occ.note, occ.on_leave, occ.change_id = (
+                        "cancelled", teacher_leave.note(away), True, None)
             result.append(occ)
         day += timedelta(days=1)
 
@@ -165,6 +177,9 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
         )
         occ.moved_from = change.date
         occ.change_id = change.pk
+        away = teacher_leave.covering(leaves, change.new_date, occ.teacher_ids)
+        if away is not None:
+            occ.status, occ.note, occ.on_leave = "cancelled", teacher_leave.note(away), True
         result.append(occ)
 
     result.sort(key=lambda o: (o.starts_at, o.course_code))
@@ -300,6 +315,10 @@ def change_class(
     off = day_off_for(meeting, day)
     if off is not None:
         raise ValidationError(f"There are no classes that day ({off.reason}).")
+    from .leave import leave_for
+
+    if leave_for(meeting, day) is not None:
+        raise ValidationError("The class is already cancelled: its teacher is on leave that day.")
     Status = ScheduleChange.Status
     if status == Status.CANCELLED:
         new_date = new_starts_at = new_ends_at = new_room = None
@@ -326,6 +345,8 @@ def change_class(
         off = day_off_for(meeting, new_date)
         if off is not None:
             raise ValidationError(f"There are no classes on {new_date:%a %d %b} ({off.reason}).")
+        if leave_for(meeting, new_date) is not None:
+            raise ValidationError(f"Its teacher is on leave on {new_date:%a %d %b}.")
         clashes = conflicts(meeting, new_date, starts, ends, new_room or meeting.room)
         if clashes:
             raise ScheduleConflict(clashes)

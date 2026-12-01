@@ -36,6 +36,8 @@ export function ClassRow({
   const off = occ.status === "cancelled" || occ.status === "moved";
   const chip = occ.day_off
     ? { label: "No classes", className: "bg-warning/18 text-ink" }
+    : occ.on_leave
+    ? { label: "Teacher on leave", className: "bg-danger/12 text-danger-ink" }
     : statusChip[occ.status] ?? (past ? { label: "Done", className: "bg-fill-strong text-ink-2" } : undefined);
   const faded = off || past;
   // Draw the Done check only when the class ends while the page is open, not on every load.
@@ -117,7 +119,7 @@ export function ClassRow({
           Attendance
         </Link>
       )}
-      {onManage && (occ.can_manage || occ.rep_role) && (
+      {onManage && (occ.can_manage || occ.rep_role) && !occ.day_off && !occ.on_leave && (
         <button
           onClick={() => onManage(occ)}
           aria-label={`Change ${occ.course_title} ${occ.section_code} on ${occ.date}`}

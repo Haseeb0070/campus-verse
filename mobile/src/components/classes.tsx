@@ -14,6 +14,7 @@ export const KIND: Record<Occurrence["kind"], string> = { lecture: "Lecture", la
 export function changeOf(o: Occurrence, timeZone?: string): { label: string; tone: "warn" | "danger" } | null {
   const note = o.note ? `: ${o.note}` : "";
   if (o.day_off) return { label: o.note || "No classes", tone: "warn" };
+  if (o.on_leave) return { label: o.note || "Teacher on leave", tone: "danger" };
   if (o.status === "cancelled") return { label: `Cancelled${note}`, tone: "danger" };
   if (o.status === "moved") {
     return { label: o.moved_to ? `Moved to ${formatDateTime(o.moved_to, timeZone)}` : `Moved${note}`, tone: "danger" };

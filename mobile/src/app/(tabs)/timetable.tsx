@@ -4,8 +4,9 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { ClassCard, isOff } from "@/components/classes";
+import { leaveSpan, MarkLeaveSheet, useMyLeave, useRemoveLeave } from "@/components/leave";
 import { HeaderActions, Screen } from "@/components/Screen";
-import { Empty, Failed, IconButton, Skeleton, T } from "@/components/ui";
+import { Chip, Empty, Failed, IconButton, Skeleton, T } from "@/components/ui";
 import { addDays, formatDay, formatTime, startOfWeek, todayIn } from "@/lib/format";
 import { useNow } from "@/lib/now";
 import { useMe, useTimetable } from "@/lib/queries";
@@ -21,6 +22,9 @@ export default function Timetable() {
   const [day, setDay] = useState(today);
   const week = startOfWeek(day);
   const query = useTimetable(me ? week : null, 7);
+  const leave = useMyLeave(Boolean(me)).data;
+  const removeLeave = useRemoveLeave();
+  const [markingLeave, setMarkingLeave] = useState(false);
 
   const days = useMemo(() => {
     const all = Array.from({ length: 7 }, (_, i) => addDays(week, i));
@@ -60,7 +64,7 @@ export default function Timetable() {
       eyebrow={`Week of ${formatDay(week, { weekday: undefined })}`}
       title="Timetable"
       actions={<HeaderActions />}
-      refreshKeys={[["timetable"]]}
+      refreshKeys={[["timetable"], ["timetable", "leave"]]}
       below={
         <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 10 }}>
           <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 6 }}>
@@ -109,6 +113,14 @@ export default function Timetable() {
             </Pressable>
             <IconButton icon="chevron" label="Next week" variant="plain" size={40} onPress={() => setDay(addDays(day, 7))} />
           </View>
+          {leave?.can_add ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+              {leave.leave.filter((l) => l.ends_on >= today).map((l) => (
+                <Chip key={l.id} label={`On leave ${leaveSpan(l)} ✕`} on onPress={() => removeLeave(l)} />
+              ))}
+              <Chip label="Mark leave" on={false} onPress={() => setMarkingLeave(true)} />
+            </View>
+          ) : null}
         </View>
       }
     >
@@ -137,6 +149,7 @@ export default function Timetable() {
           )}
         </View>
       </GestureDetector>
+      {leave?.can_add ? <MarkLeaveSheet visible={markingLeave} onClose={() => setMarkingLeave(false)} /> : null}
     </Screen>
   );
 }

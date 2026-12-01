@@ -172,3 +172,28 @@ class NoClassDay(InstitutionScopedModel):
         if ids:
             return cohort_id in ids
         return self.department_id is None or self.department_id == department_id
+
+
+class TeacherLeave(InstitutionScopedModel):
+    """A teacher is on leave for a day or a few: every class they teach those days is cancelled,
+    and their students get an important notice, withdrawn again if the leave is taken back."""
+
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="leaves")
+    starts_on = models.DateField()
+    ends_on = models.DateField()
+    reason = models.CharField(max_length=120, blank=True)
+    # The notice that told the classes, withdrawn if the leave is removed.
+    notice = models.ForeignKey("notices.Notice", null=True, blank=True,
+                               on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["starts_on"]
+        indexes = [models.Index(fields=["teacher", "ends_on"])]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_on__gte=models.F("starts_on")),
+                                   name="teacher_leave_in_order")
+        ]
+
+    def __str__(self):
+        return f"{self.teacher} on leave {self.starts_on}–{self.ends_on}"

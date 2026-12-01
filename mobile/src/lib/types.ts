@@ -118,6 +118,8 @@ export interface Occurrence {
   note: string;
   /** The college set no classes that day (the note says why). */
   day_off?: boolean;
+  /** Cancelled because the teacher is on leave that day (the note says so). */
+  on_leave?: boolean;
   moved_to: string | null;
   moved_from: string | null;
   change_id: number | null;
