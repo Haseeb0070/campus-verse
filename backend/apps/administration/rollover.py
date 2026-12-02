@@ -85,6 +85,14 @@ def start_semester(admin, from_term: AcademicTerm, *, name: str, code: str, star
         raise ValidationError("The new semester has to start after the one it follows.")
     term = save_term(admin, None, name=name, code=code, starts_on=starts_on, ends_on=ends_on)
     result = RolloverResult(term=term)
+    # Every active section moves on to its next semester.
+    from django.db.models import F
+
+    from apps.academic.models import Cohort
+
+    Cohort.objects.filter(institution_id=admin.institution_id, status=Cohort.Status.ACTIVE,
+                          semester__isnull=False, semester__lt=16
+                          ).update(semester=F("semester") + 1)
 
     if copy_sections:
         for offering in CourseOffering.objects.filter(term=from_term, course__is_active=True) \

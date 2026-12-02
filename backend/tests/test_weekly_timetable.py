@@ -76,3 +76,33 @@ def test_bad_input(client, campus):
     online = client.post(URL, body(campus.s3b, room="", mode="online"),
                          content_type="application/json")
     assert online.status_code == 201 and online.json()["room"] is None
+
+
+def test_coordinators_see_and_edit_only_their_department(client, campus):
+    from apps.academic.models import Course, CourseOffering, Department, Section
+    from apps.identity.models import RoleAssignment
+
+    maths = Department.objects.create(institution=campus.inst, name="Mathematics", code="MA")
+    course = Course.objects.create(institution=campus.inst, department=maths, code="MA-101",
+                                   title="Calculus")
+    offering = CourseOffering.objects.create(institution=campus.inst, course=course,
+                                             term=campus.term)
+    ma = Section.objects.create(institution=campus.inst, offering=offering, code="MA1")
+    client.force_login(campus.admin)
+    def post(data):
+        return client.post(URL, data, content_type="application/json")
+
+    assert post(body(campus.s3b)).status_code == 201
+    cs_class = ClassMeeting.objects.get()
+    RoleAssignment.objects.create(institution=campus.inst, user=campus.teacher,
+                                  role="department_coordinator", department=maths)
+    client.force_login(campus.teacher)
+    week = client.get(URL).json()
+    assert week["classes"] == [] and [s["course_code"] for s in week["subjects"]] == ["MA-101"]
+    assert week["subjects"][0]["department"] == "Mathematics"
+    assert post(body(ma, room="B-301")).status_code == 201
+    assert post(body(campus.s3b, weekday=2)).status_code == 422  # not their department
+    assert client.delete(f"{URL}/{cs_class.pk}").status_code == 403
+    # Someone with no role can't open it at all.
+    client.force_login(campus.ayesha)
+    assert client.get(URL).status_code == 403

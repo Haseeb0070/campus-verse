@@ -209,6 +209,10 @@ export interface WeeklyClass {
   section_code: string;
   color: CourseColor;
   cohort: string | null;
+  cohort_id?: number | null;
+  semester?: number | null;
+  department_id?: number | null;
+  department?: string | null;
   weekday: number;
   /** "HH:MM:SS", local to the college. */
   starts_at: string;
@@ -225,6 +229,10 @@ export interface WeeklySubject {
   course_title: string;
   section_code: string;
   cohort: string | null;
+  cohort_id?: number | null;
+  semester?: number | null;
+  department_id?: number | null;
+  department?: string | null;
 }
 
 export interface WeeklyTimetable {

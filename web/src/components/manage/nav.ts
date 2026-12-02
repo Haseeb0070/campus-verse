@@ -28,7 +28,7 @@ export const manageGroups: ManageGroup[] = [
     title: "Classes",
     links: [
       { href: "/manage/academic", label: "Sections & subjects", detail: "Departments, courses, sections and teachers", coordinators: true },
-      { href: "/manage/timetable", label: "Timetable", detail: "The regular week of classes and rooms" },
+      { href: "/manage/timetable", label: "Timetable", detail: "The regular week of classes and rooms", coordinators: true },
       { href: "/manage/days-off", label: "Days off", detail: "Exams and holidays: days with no classes", coordinators: true },
       { href: "/manage/import", label: "Imports & sync", detail: "Bring in timetable, people and class lists" },
     ],

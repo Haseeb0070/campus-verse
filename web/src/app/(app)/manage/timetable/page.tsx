@@ -51,15 +51,46 @@ function draftOf(c?: WeeklyClass, weekday = 0): Draft {
  * its day, time or room, or take it off the timetable. One-off changes (cancel or move a single
  * day) are made from the class itself; an import file still works for the whole week at once.
  */
+// Where a subject sits: department, then semester, then section.
+type Place = { department_id?: number | null; department?: string | null; semester?: number | null;
+  cohort_id?: number | null; cohort: string | null };
+const deptKey = (p: Place) => String(p.department_id ?? "none");
+const semKey = (p: Place) => String(p.semester ?? "none");
+const secKey = (p: Place) => String(p.cohort_id ?? "none");
+const semLabel = (k: string) => (k === "none" ? "No semester" : `Semester ${k}`);
+
+/** Distinct values in first-seen order, sorted by a key. */
+function choices<T>(items: T[], key: (t: T) => string, label: (t: T) => string, order?: (a: string, b: string) => number) {
+  const seen = new Map<string, string>();
+  for (const t of items) if (!seen.has(key(t))) seen.set(key(t), label(t));
+  const out = [...seen.entries()].map(([value, text]) => ({ value, label: text }));
+  return order ? out.sort((a, b) => order(a.value, b.value)) : out.sort((a, b) => a.label.localeCompare(b.label));
+}
+
 export default function TimetablePage() {
   const week = useWeeklyTimetable();
   const [editing, setEditing] = useState<{ id: number | null; weekday: number } | null>(null);
-  const [cohort, setCohort] = useState("all");
   const [message, setMessage] = useState<string | null>(null);
+  const [pick, setPick] = useState<{ dept?: string; sem?: string; sec?: string }>({});
 
   const data = week.data;
-  const cohorts = [...new Set((data?.subjects ?? []).map((s) => s.cohort ?? "Other"))];
-  const shown = (data?.classes ?? []).filter((c) => cohort === "all" || (c.cohort ?? "Other") === cohort);
+  const subjects = data?.subjects ?? [];
+  // Department, then semester, then section: each list narrows the next.
+  const depts = choices(subjects, deptKey, (s) => s.department ?? "No department");
+  const dept = depts.some((d) => d.value === pick.dept) ? pick.dept! : depts[0]?.value;
+  const inDept = subjects.filter((s) => deptKey(s) === dept);
+  const sems = choices(inDept, semKey, (s) => semLabel(semKey(s)),
+    (a, b) => (a === "none" ? 1 : b === "none" ? -1 : Number(a) - Number(b)));
+  const sem = sems.some((s) => s.value === pick.sem) ? pick.sem! : sems[0]?.value;
+  const inSem = inDept.filter((s) => semKey(s) === sem);
+  const secs = choices(inSem, secKey, (s) => s.cohort ?? "Other subjects");
+  const sec = secs.some((s) => s.value === pick.sec) ? pick.sec! : secs[0]?.value;
+  const inPlace = (p: Place) => deptKey(p) === dept && semKey(p) === sem && secKey(p) === sec;
+  const shown = (data?.classes ?? []).filter(inPlace);
+  // Adding a class offers this section's subjects only.
+  const scoped = data ? { ...data, subjects: subjects.filter(inPlace) } : undefined;
+  const where = [depts.find((d) => d.value === dept)?.label, sem ? semLabel(sem) : null,
+    secs.find((s) => s.value === sec)?.label].filter(Boolean).join(" · ");
   const days = DAYS.map((name, i) => ({ name, i, classes: shown.filter((c) => c.weekday === i) }))
     // Sunday only appears when something is on it.
     .filter((d) => d.i < 6 || d.classes.length > 0);
@@ -75,10 +106,6 @@ export default function TimetablePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {cohorts.length > 1 && (
-            <Select value={cohort} onChange={setCohort} label="Class" className="h-10 min-w-44 rounded-full bg-fill-strong px-4 text-footnote font-semibold"
-              options={[{ value: "all", label: "Every class" }, ...cohorts.map((c) => ({ value: c, label: c }))]} />
-          )}
           <button onClick={() => { setEditing({ id: null, weekday: 0 }); setMessage(null); }}
             className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
             Add a class
@@ -86,17 +113,31 @@ export default function TimetablePage() {
         </div>
       </header>
 
+      {subjects.length > 0 && (
+        <nav aria-label="Department, semester and section" className="glass flex flex-col gap-3 rounded-card p-4">
+          <PickRow label="Department" value={dept} options={depts}
+            onChange={(v) => setPick({ dept: v })} />
+          <PickRow label="Semester" value={sem} options={sems}
+            onChange={(v) => setPick({ dept, sem: v })} />
+          <PickRow label="Section" value={sec} options={secs}
+            onChange={(v) => setPick({ dept, sem, sec: v })} />
+          <p className="text-footnote text-ink-2">
+            <span className="font-semibold text-ink">{where}</span> · {shown.length} {shown.length === 1 ? "class" : "classes"} a week
+          </p>
+        </nav>
+      )}
+
       {message && <p role="status" className="glass rounded-row px-4 py-3 text-footnote text-success-ink">{message}</p>}
       {week.isPending && <p className="text-body text-ink-2">Loading…</p>}
       {week.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(week.error, "Couldn't load the timetable.")}</p>}
 
-      {data && editing?.id === null && (
-        <ClassEditor data={data} weekday={editing.weekday} onDone={(text) => { setEditing(null); if (text) setMessage(text); }} />
+      {scoped && editing?.id === null && (
+        <ClassEditor data={scoped} weekday={editing.weekday} onDone={(text) => { setEditing(null); if (text) setMessage(text); }} />
       )}
 
       {data && data.subjects.length === 0 && (
         <p className="glass rounded-card p-6 text-body text-ink-2">
-          There are no subjects in {data.term} yet. Add them under Sections &amp; subjects first.
+          There are no subjects for you in {data.term} yet. Add them under Sections &amp; subjects first.
         </p>
       )}
 
@@ -319,5 +360,25 @@ function ClassEditor({ data, existing, weekday = 0, onDone }: {
         )}
       </div>
     </form>
+  );
+}
+
+/** One row of the department / semester / section picker. */
+function PickRow({ label, value, options, onChange }: {
+  label: string; value?: string; options: { value: string; label: string }[]; onChange: (v: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+      <span className="w-24 shrink-0 text-caption font-semibold uppercase tracking-wide text-ink-3">{label}</span>
+      <span role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+        {options.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+            className={`press h-9 rounded-full px-3.5 text-footnote font-semibold max-sm:h-11 ${
+              o.value === value ? "bg-accent text-on-accent" : "bg-fill-strong"}`}>
+            {o.label}
+          </button>
+        ))}
+      </span>
+    </div>
   );
 }

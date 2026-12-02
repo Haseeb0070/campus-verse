@@ -110,6 +110,8 @@ export function usePersonSearch(kind: "student" | "teacher", q: string, enabled:
 /** A section: a group of students who study together ("BS CS · 2024–2028 · Morning · A"). The
  *  API calls it a cohort; people see "Section". Each term it has subjects (SectionRow). */
 export interface CohortRow {
+  /** The semester this section is in now. */
+  semester?: number | null;
   id: number;
   code: string;
   label: string;

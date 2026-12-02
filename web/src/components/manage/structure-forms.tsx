@@ -80,6 +80,7 @@ export function CohortForm({ s, cohort, onDone }: { s: Structure; cohort?: Cohor
   const [shift, setShift] = useState<"" | "morning" | "evening">(cohort?.shift ?? "morning");
   const [name, setName] = useState(cohort?.name ?? "");
   const [code, setCode] = useState(cohort?.code ?? "");
+  const [semester, setSemester] = useState(cohort?.semester ? String(cohort.semester) : "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const program = s.programs.find((p) => String(p.id) === programId);
@@ -95,6 +96,7 @@ export function CohortForm({ s, cohort, onDone }: { s: Structure; cohort?: Cohor
         body: JSON.stringify({
           program_id: programId ? Number(programId) : null, code: code.trim() || suggested, name, shift,
           start_year: start ? Number(start) : null, end_year: end ? Number(end) : null,
+          semester: semester ? Number(semester) : null,
         }),
       });
       await queryClient.invalidateQueries({ queryKey: cohortsKey });
@@ -132,6 +134,11 @@ export function CohortForm({ s, cohort, onDone }: { s: Structure; cohort?: Cohor
           <input value={code} maxLength={16} onChange={(e) => setCode(e.target.value)} placeholder={suggested} className={field} />
         </label>
       </div>
+      <label className={`${label} sm:max-w-48`}>Semester now
+        <Select value={semester} onChange={setSemester} label="Semester now" placeholder="Choose" className={field}
+          options={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `Semester ${i + 1}` }))} />
+        <span className="font-normal text-ink-3">Timetables are grouped by it. It goes up by one when the next semester starts.</span>
+      </label>
       <p className="text-footnote text-ink-2">
         The short code shows on timetables and chats (for example “CC-320 · {code.trim() || suggested}”).
       </p>

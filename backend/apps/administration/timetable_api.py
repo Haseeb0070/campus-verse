@@ -22,6 +22,10 @@ class WeeklyClassOut(Schema):
     section_code: str
     color: str
     cohort: str | None
+    cohort_id: int | None = None
+    semester: int | None = None
+    department_id: int | None = None
+    department: str | None = None
     weekday: int
     starts_at: time
     ends_at: time
@@ -54,6 +58,10 @@ class SubjectOut(Schema):
     course_title: str
     section_code: str
     cohort: str | None
+    cohort_id: int | None = None
+    semester: int | None = None
+    department_id: int | None = None
+    department: str | None = None
 
 
 class TimetableOut(Schema):
@@ -63,12 +71,21 @@ class TimetableOut(Schema):
     rooms: list[str]
 
 
+def _where(section) -> dict:
+    """Department, semester and section, for grouping the week."""
+    dept = timetable.department_of(section)
+    cohort = section.cohort
+    return {"cohort": cohort.label if cohort else None, "cohort_id": cohort.pk if cohort else None,
+            "semester": cohort.semester if cohort else None,
+            "department_id": dept.pk if dept else None, "department": dept.name if dept else None}
+
+
 def _out(m: ClassMeeting) -> dict:
     course = m.section.offering.course
     return {
         "id": m.pk, "section_id": m.section_id, "course_code": course.code,
         "course_title": course.title, "section_code": m.section.code, "color": course.color,
-        "cohort": m.section.cohort.label if m.section.cohort_id else None,
+        **_where(m.section),
         "weekday": m.weekday, "starts_at": m.starts_at, "ends_at": m.ends_at,
         "room": m.room.code if m.room else None, "kind": m.kind, "mode": m.mode,
         "imported": m.last_import_id is not None,
@@ -99,16 +116,17 @@ def week(request):
         classes = timetable.week(request.user)
         term = current_term(request.user.institution_id)
         rooms = Room.objects.filter(institution_id=request.user.institution_id)
-        subjects = (Section.objects.filter(institution_id=request.user.institution_id,
-                                           offering__term=term)
-                    .select_related("offering__course", "cohort")
+        subjects = (timetable.in_scope(
+            Section.objects.filter(institution_id=request.user.institution_id,
+                                   offering__term=term), timetable.scope(request.user))
+                    .select_related("offering__course__department", "cohort__program__department")
                     .order_by("offering__course__code", "code"))
         return {
             "term": term.name,
             "classes": [_out(m) for m in classes],
             "subjects": [{"section_id": s.pk, "course_code": s.offering.course.code,
                           "course_title": s.offering.course.title, "section_code": s.code,
-                          "cohort": s.cohort.label if s.cohort_id else None}
+                          **_where(s)}
                          for s in subjects],
             "rooms": sorted((r.code for r in rooms), key=str.lower),
         }

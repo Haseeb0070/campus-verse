@@ -24,6 +24,7 @@ class CohortRowOut(Schema):
     shift: str
     start_year: int | None
     end_year: int | None
+    semester: int | None = None
     program_id: int | None
     program: str | None
     status: str
@@ -71,6 +72,7 @@ class CohortIn(Schema):
     shift: str = ""
     start_year: int | None = None
     end_year: int | None = None
+    semester: int | None = None
     status: str | None = None
 
 
@@ -119,7 +121,8 @@ def _rep_names(term, cohort_ids) -> dict[tuple[int, str], str]:
 def _row(c: Cohort, students: int, subjects: int, names: dict) -> dict:
     return {
         "id": c.pk, "code": c.code, "label": c.label, "name": c.name, "shift": c.shift,
-        "start_year": c.start_year, "end_year": c.end_year, "program_id": c.program_id,
+        "start_year": c.start_year, "end_year": c.end_year, "semester": c.semester,
+        "program_id": c.program_id,
         "program": c.program.name if c.program_id else None, "status": c.status,
         "students": students, "subjects": subjects,
         "cr": names.get((c.pk, "cr")), "gr": names.get((c.pk, "gr")),

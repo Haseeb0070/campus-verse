@@ -19,7 +19,6 @@ from apps.scheduling.models import ClassMeeting, Room
 from apps.scheduling.services import slot_changing, tell_new_slot
 
 from .imports import DAY_LABEL, current_term
-from .people import require_admin
 
 
 class WeeklyClash(Exception):
@@ -28,14 +27,48 @@ class WeeklyClash(Exception):
         self.messages = messages
 
 
-def week(admin) -> list[ClassMeeting]:
-    """Every weekly class of the current term, in day and time order."""
-    require_admin(admin)
-    term = current_term(admin.institution_id)
+def scope(user) -> set[int] | None:
+    """None: an admin (every department). Else the departments a coordinator runs; anyone else
+    may not edit the timetable."""
+    from django.core.exceptions import PermissionDenied
+
+    from .structure import department_ids_for
+
+    mine = department_ids_for(user)
+    if mine is not None and not mine:
+        raise PermissionDenied("Only admins and department coordinators edit the timetable.")
+    return mine
+
+
+def department_of(section: Section):
+    """A subject's department, for grouping: its section's program's, else its course's."""
+    cohort = section.cohort
+    if cohort is not None and cohort.program_id:
+        return cohort.program.department
+    return section.offering.course.department
+
+
+def in_scope(sections, mine: set[int] | None):
+    """Narrows a Section queryset (or a ClassMeeting one via section__) to a coordinator's."""
+    if mine is None:
+        return sections
+    from django.db.models import Q
+
+    return sections.filter(Q(cohort__program__department_id__in=mine)
+                           | Q(cohort__program__isnull=True,
+                               offering__course__department_id__in=mine))
+
+
+def week(user) -> list[ClassMeeting]:
+    """Every weekly class of the current term in the person's departments, by day and time."""
+    mine = scope(user)
+    term = current_term(user.institution_id)
+    sections = in_scope(Section.objects.filter(institution_id=user.institution_id,
+                                               offering__term=term), mine)
     return list(
-        ClassMeeting.objects.filter(institution_id=admin.institution_id,
-                                    section__offering__term=term)
-        .select_related("room", "section__offering__course", "section__cohort", "last_import")
+        ClassMeeting.objects.filter(section__in=sections)
+        .select_related("room", "section__offering__course__department",
+                        "section__cohort__program__department", "last_import")
         .order_by("weekday", "starts_at", "section__offering__course__code")
     )
 
@@ -79,11 +112,11 @@ def clashes(section: Section, weekday: int, starts: time, ends: time, room: Room
 def _clean(admin, *, section_id: int, weekday: int, starts_at: time, ends_at: time,
            room: str, kind: str, mode: str) -> dict:
     term = current_term(admin.institution_id)
-    section = (Section.objects.filter(pk=section_id, institution_id=admin.institution_id,
-                                      offering__term=term)
+    section = (in_scope(Section.objects.filter(pk=section_id, institution_id=admin.institution_id,
+                                               offering__term=term), scope(admin))
                .select_related("offering__course").first())
     if section is None:
-        raise ValidationError("Choose a subject from the current term.")
+        raise ValidationError("Choose a subject from the current term in your department.")
     if weekday not in range(7):
         raise ValidationError("Choose a day.")
     if ends_at <= starts_at:
@@ -107,7 +140,7 @@ def _describe(m: ClassMeeting) -> dict:
 @transaction.atomic
 def save(admin, meeting: ClassMeeting | None, *, force: bool = False, **fields) -> ClassMeeting:
     """Adds a weekly class (meeting None) or changes one. Raises WeeklyClash unless force."""
-    require_admin(admin)
+    scope(admin)
     values = _clean(admin, **fields)
     found = clashes(values["section"], values["weekday"], values["starts_at"],
                     values["ends_at"], values["room"], exclude=meeting.pk if meeting else None)
@@ -142,7 +175,11 @@ def save(admin, meeting: ClassMeeting | None, *, force: bool = False, **fields) 
 @transaction.atomic
 def remove(admin, meeting: ClassMeeting) -> None:
     """Takes a class off the weekly timetable. Attendance already taken for it is kept."""
-    require_admin(admin)
+    mine = scope(admin)
+    if not in_scope(Section.objects.filter(pk=meeting.section_id), mine).exists():
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("That class isn't in your department.")
     audit.record(actor=admin, action="timetable.class_removed", target=meeting,
                  changes=_describe(meeting))
     slot_changing(meeting, removed=True, actor=admin)

@@ -71,7 +71,7 @@ def _year(value) -> int | None:
 
 @transaction.atomic
 def save_cohort(user, cohort: Cohort | None, *, program_id, code, name="", shift="",
-                start_year=None, end_year=None, status=None) -> Cohort:
+                start_year=None, end_year=None, status=None, semester=None) -> Cohort:
     program = None
     if program_id:
         program = Program.objects.filter(pk=program_id).first()
@@ -91,12 +91,16 @@ def save_cohort(user, cohort: Cohort | None, *, program_id, code, name="", shift
         raise ValidationError("The batch has to end after it starts.")
     if status is not None and status not in Cohort.Status.values:
         raise ValidationError("A section is active or archived.")
+    if semester is not None and not 1 <= semester <= 16:
+        raise ValidationError("The semester is a number from 1 to 16.")
 
     new = cohort is None
     cohort = cohort or Cohort(institution_id=user.institution_id)
     before_code = cohort.code
     fields = {"program": program, "code": _code(code), "name": name, "shift": shift,
               "start_year": start, "end_year": end}
+    if semester is not None:  # left out (older screens): unchanged
+        fields["semester"] = semester
     if status is not None:
         fields["status"] = status
     changes = {}

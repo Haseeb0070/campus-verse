@@ -168,6 +168,9 @@ class Cohort(InstitutionScopedModel):
     shift = models.CharField(max_length=8, choices=Shift.choices, blank=True)
     start_year = models.PositiveSmallIntegerField(null=True, blank=True)
     end_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    # The semester this section is in now (1, 2, ...): timetables are grouped by department,
+    # then semester, then section. It goes up by one when the next semester is started.
+    semester = models.PositiveSmallIntegerField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
     history = HistoricalRecords()
 
