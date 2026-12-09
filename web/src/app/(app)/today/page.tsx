@@ -38,6 +38,7 @@ import {
 import { useNotifications } from "@/lib/notifications";
 import { useAssignments, useMe, useNextClass, useNotices, useTimetable } from "@/lib/queries";
 import type { Assignment, Occurrence } from "@/lib/types";
+import { Loading } from "@/components/skeleton";
 
 /** Work the viewer still has to act on: hand in (student) or mark (teacher), soonest first. */
 function pending(list: Assignment[] | undefined) {
@@ -58,6 +59,25 @@ function useNow(every = 30_000) {
     return () => clearInterval(id);
   }, [every]);
   return now;
+}
+
+/** The time left until the next class, ticking: "1h 24m", then minutes and seconds in the last
+ *  hour. Sits at the top right of the hero on wide screens, under the label on narrow ones. */
+function Countdown({ to }: { to: number }) {
+  const now = useNow(1000);
+  const left = Math.max(0, Math.floor((to - now) / 1000));
+  const h = Math.floor(left / 3600);
+  const m = Math.floor((left % 3600) / 60);
+  const sec = left % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    <p className="md:absolute md:top-6 md:right-7 md:text-right" aria-label={`Starts in ${h ? `${h} hours ` : ""}${m} minutes`}>
+      <span className="block text-caption font-semibold text-white/70">Starts in</span>
+      <span aria-hidden="true" className="block text-title-1 font-bold tabular-nums leading-none">
+        {h > 0 ? `${h}h ${pad(m)}m` : `${pad(m)}:${pad(sec)}`}
+      </span>
+    </p>
+  );
 }
 
 /** One line on how the day is going, for the header. */
@@ -145,7 +165,11 @@ function ClassToday() {
         className="relative overflow-hidden rounded-card border border-hero-line bg-hero p-6 text-white md:p-7 on-hero"
       >
         {next.isPending ? (
-          <p className="text-body text-white/80">Loading your next class…</p>
+          <div role="status" aria-label="Loading your next class" className="flex flex-col gap-3">
+            <span className="skeleton h-6 w-40 rounded-full !bg-white/15" />
+            <span className="skeleton h-8 w-72 max-w-full rounded-full !bg-white/15" />
+            <span className="skeleton h-4 w-56 max-w-full rounded-full !bg-white/15" />
+          </div>
         ) : !upNext ? (
           <div>
             <p className="text-headline font-semibold">No classes coming up</p>
@@ -176,6 +200,9 @@ function ClassToday() {
                   style={{ transform: `scaleX(${elapsed})` }}
                 />
               </div>
+            )}
+            {!inProgress && startMs - now < 12 * 3600_000 && startMs > now && (
+              <Countdown to={startMs} />
             )}
             <div>
               <h2 className="text-title-1 font-bold">{upNext.course_title}</h2>
@@ -368,7 +395,7 @@ function Card({
         )}
       </div>
       {query?.isPending ? (
-        <p className="px-5 py-4 text-body text-ink-3">Loading…</p>
+        <Loading rows={2} />
       ) : query?.isError ? (
         <div role="alert" className="flex items-center justify-between gap-3 px-5 py-4">
           <p className="text-body text-ink-2">Couldn&apos;t load this. Check your connection.</p>

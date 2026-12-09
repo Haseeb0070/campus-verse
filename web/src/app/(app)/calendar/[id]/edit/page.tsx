@@ -9,6 +9,7 @@ import { apiFetch, errorDetail } from "@/lib/api";
 import { useEvent } from "@/lib/events";
 import type { CampusEvent } from "@/lib/events";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
 
 export default function EditEventPage() {
   const id = Number(useParams<{ id: string }>().id);
@@ -24,7 +25,7 @@ export default function EditEventPage() {
         </Link>
         <PageTitle className="mt-1 text-large-title font-bold" text="Edit event" />
       </header>
-      {event.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {event.isPending && <Loading kind="text" rows={4} />}
       {event.data && !event.data.can_manage && (
         <p className="glass rounded-card p-6 text-body">Only the organiser can edit this event.</p>
       )}

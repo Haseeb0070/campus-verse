@@ -30,6 +30,8 @@ import {
 import { type RepRequest, useRepAnswer, useRepRequestsIf } from "@/lib/reps";
 import type { AppNotification, NotificationKind } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
+import { EmptyState } from "@/components/empty-state";
 
 const icons: Partial<Record<NotificationKind, typeof BellIcon>> = {
   "notice.published": NoticesIcon,
@@ -224,14 +226,11 @@ export default function NotificationsPage() {
         />
       )}
 
-      {notifications.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {notifications.isPending && <Loading rows={4} />}
       {notifications.isSuccess && items.length === 0 && (
-        <div className="glass rounded-card p-6">
-          <p className="text-headline font-semibold">Nothing yet</p>
-          <p className="mt-1 text-body text-ink-2">
-            New notices, class changes, assignments, deadlines and grades will show up here.
-          </p>
-        </div>
+        <EmptyState title="Nothing yet">
+          New notices, class changes, assignments, deadlines and grades will show up here.
+        </EmptyState>
       )}
       {items.length > 0 && visible.length === 0 && (
         <div className="glass rounded-card p-6">

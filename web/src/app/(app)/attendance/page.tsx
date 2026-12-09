@@ -12,6 +12,7 @@ import { formatDay, formatTime, relativeTime } from "@/lib/format";
 import { useMe, useTeaching, useTimetable } from "@/lib/queries";
 import { useRepsMine } from "@/lib/reps";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
 
 const MARKS: Mark[] = ["present", "late", "absent", "excused"];
 const markOn: Record<Mark, string> = {
@@ -337,7 +338,7 @@ function AttendanceInner() {
       </div>
 
       {showReport && sectionId && <SectionReport sectionId={sectionId} />}
-      {sheet.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {sheet.isPending && <Loading rows={4} />}
       {sheet.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(sheet.error, "Couldn't load attendance.")}</p>}
       {sheet.data && (
         <Roster key={`${sheet.data.section_id}-${sheet.data.date}-${sheet.data.meeting_id}-${sheet.data.saved_at}`}

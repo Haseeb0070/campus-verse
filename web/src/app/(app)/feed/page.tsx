@@ -9,6 +9,8 @@ import { useFeed, useFeedAudiences } from "@/lib/feed";
 import { fileSize } from "@/lib/format";
 import { Select } from "@/components/select";
 import { PageTitle } from "@/components/page-title";
+import { EmptyState } from "@/components/empty-state";
+import { Loading } from "@/components/skeleton";
 
 export default function FeedPage() {
   const audiences = useFeedAudiences();
@@ -42,14 +44,11 @@ export default function FeedPage() {
         </label>
       </div>
 
-      {feed.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {feed.isPending && <Loading rows={4} />}
       {feed.isSuccess && posts.length === 0 && (
-        <div className="glass rounded-card p-6">
-          <p className="text-headline font-semibold">{q ? "No posts match" : "Nothing here yet"}</p>
-          <p className="mt-1 text-body text-ink-2">
-            {q ? "Try other words." : "Ask a question or share something useful with your classmates."}
-          </p>
-        </div>
+        <EmptyState title={q ? "No posts match" : "Nothing here yet"}>
+          {q ? "Try other words." : "Ask a question or share something useful with your classmates."}
+        </EmptyState>
       )}
 
       <div className="flex flex-col gap-4">

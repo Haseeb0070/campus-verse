@@ -9,6 +9,7 @@ import { Select } from "@/components/select";
 import { ApiError, apiFetch, errorDetail } from "@/lib/api";
 import { courseBg } from "@/lib/format";
 import { type WeeklyClass, type WeeklyTimetable, useWeeklyTimetable } from "@/lib/manage";
+import { Loading } from "@/components/skeleton";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const KINDS = [
@@ -128,7 +129,7 @@ export default function TimetablePage() {
       )}
 
       {message && <p role="status" className="glass rounded-row px-4 py-3 text-footnote text-success-ink">{message}</p>}
-      {week.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {week.isPending && <Loading kind="cards" rows={4} />}
       {week.isError && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(week.error, "Couldn't load the timetable.")}</p>}
 
       {scoped && editing?.id === null && (

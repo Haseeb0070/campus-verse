@@ -12,6 +12,7 @@ import { ApiError, apiFetch, errorDetail } from "@/lib/api";
 import { courseBg } from "@/lib/format";
 import { cohortsKey, structureKey, useCohort, useStructure } from "@/lib/structure";
 import type { CohortDetail } from "@/lib/structure";
+import { Loading } from "@/components/skeleton";
 
 const field =
   "h-11 w-full rounded-control border border-transparent bg-[var(--cv-bg)] px-3 text-body outline-none focus:border-accent";
@@ -109,7 +110,7 @@ function CohortPage() {
         <ChevronLeftIcon className="size-4" /> Sections &amp; subjects
       </Link>
       {notFound && <p className="glass rounded-card p-6 text-body">This section isn&apos;t one you manage.</p>}
-      {cohort.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {cohort.isPending && <Loading kind="text" rows={4} />}
       {c && (
         <>
           <header className="flex flex-wrap items-center gap-4">

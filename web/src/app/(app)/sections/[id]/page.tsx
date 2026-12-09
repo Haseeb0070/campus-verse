@@ -9,6 +9,7 @@ import { ApiError, apiFetch, errorDetail } from "@/lib/api";
 import { courseBg, tileLabel } from "@/lib/format";
 import { useRoster } from "@/lib/queries";
 import type { Conversation, Person } from "@/lib/types";
+import { Loading } from "@/components/skeleton";
 
 type Rep = { student_id: number; role: "cr" | "gr"; name: string; chosen_by: string };
 
@@ -99,7 +100,7 @@ export default function RosterPage() {
           <p className="mt-1 text-body text-ink-2">You can only see rosters for subjects you teach.</p>
         </div>
       )}
-      {roster.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {roster.isPending && <Loading kind="text" rows={4} />}
 
       {roster.data && (
         <>

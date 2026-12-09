@@ -7,6 +7,7 @@ import { NewMessageButton } from "./new-message";
 import { courseBg, formatTime, relativeTime, tileLabel } from "@/lib/format";
 import type { Conversation } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
 
 function preview(c: Conversation, myId?: number) {
   const m = c.last_message;
@@ -37,7 +38,7 @@ export function ConversationList({ myId }: { myId?: number }) {
         <PageTitle className="text-title-1 font-bold" text="Chat" />
         <NewMessageButton />
       </div>
-      {conversations.isPending && <p className="px-2 text-body text-ink-2">Loading…</p>}
+      {conversations.isPending && <Loading rows={4} />}
       {conversations.isError && (
         <p role="alert" className="px-2 text-body text-ink-2">
           Couldn&apos;t load your chats. Check your connection.
@@ -48,7 +49,7 @@ export function ConversationList({ myId }: { myId?: number }) {
           Your subject chats appear here once you&apos;re enrolled in a subject.
         </p>
       )}
-      <ul className="flex flex-col gap-0.5">
+      <ul className="stagger flex flex-col gap-0.5">
         {conversations.data?.map((c) => (
           <li key={c.id}>
             <ConversationRow conversation={c} myId={myId} active={c.id === activeId} />

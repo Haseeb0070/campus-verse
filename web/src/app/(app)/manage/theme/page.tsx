@@ -25,6 +25,7 @@ import {
   lookCss,
   themeCss,
 } from "@/lib/theme";
+import { Loading } from "@/components/skeleton";
 
 // The guide draws with browser-only APIs.
 const GuidePreview = dynamic(() => import("@/components/landing/guide-preview"), { ssr: false });
@@ -92,7 +93,7 @@ export default function ThemeSettings() {
   if (saved.isError) {
     return <p className="glass rounded-card p-6 text-body text-ink-2">Couldn&apos;t load the theme settings.</p>;
   }
-  if (!draft) return <p className="text-body text-ink-2">Loading…</p>;
+  if (!draft) return <Loading kind="text" rows={5} />;
 
   const set = (patch: Partial<SiteTheme>) => {
     setMessage(null);

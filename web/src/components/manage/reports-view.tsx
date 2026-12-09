@@ -8,6 +8,7 @@ import { ColumnChart, Meter, StatTile } from "@/components/charts";
 import { apiFetch } from "@/lib/api";
 import { formatDay, relativeTime } from "@/lib/format";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
 
 interface Reports {
   days: number;
@@ -70,7 +71,7 @@ export function ReportsView({ department = false }: { department?: boolean }) {
       <ChipGroup label="Period" className="self-start" value={String(days)} onChange={(d) => setDays(Number(d))}
         options={PERIODS.map((d) => ({ value: String(d), label: `Last ${d} days` }))} />
 
-      {report.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {report.isPending && <Loading kind="cards" rows={4} />}
       {r && (
         <div className={`flex flex-col gap-5 transition-opacity ${report.isFetching ? "opacity-60" : ""}`}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

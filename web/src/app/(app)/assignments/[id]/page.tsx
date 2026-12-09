@@ -11,6 +11,7 @@ import { ApiError, apiFetch, errorDetail } from "@/lib/api";
 import { courseBg, fileSize, formatDateTime, relativeTime } from "@/lib/format";
 import { useAssignment, useAssignmentRoster, useMe, useUploadRules } from "@/lib/queries";
 import type { Assignment, AssignmentRosterRow, StoredFileInfo, SubmissionInfo } from "@/lib/types";
+import { Loading } from "@/components/skeleton";
 
 function FileLink({ file }: { file: StoredFileInfo }) {
   return (
@@ -63,7 +64,7 @@ export default function AssignmentPage() {
           <p className="mt-1 text-body text-ink-2">It may not be open yet, or it&apos;s for another subject.</p>
         </div>
       )}
-      {assignment.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {assignment.isPending && <Loading kind="text" rows={4} />}
 
       {a && (
         <>
@@ -302,7 +303,7 @@ function TeacherPanel({ a, tz }: { a: Assignment; tz?: string }) {
       </div>
       {releaseError && <p role="alert" className="text-footnote text-danger-ink">{releaseError}</p>}
 
-      {roster.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {roster.isPending && <Loading kind="text" rows={4} />}
       {roster.data?.length === 0 && <p className="text-body text-ink-2">No students in this subject yet.</p>}
       <ul className="flex flex-col gap-2">
         {roster.data?.map((row) => (

@@ -19,6 +19,8 @@ import { AddDaysOff } from "@/components/manage/days-off";
 import type { EventCategory } from "@/lib/events";
 import { useAssignments, useMe } from "@/lib/queries";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
+import { EmptyState } from "@/components/empty-state";
 
 interface Item {
   key: string;
@@ -270,12 +272,11 @@ export default function CalendarPage() {
         </>
       ) : (
         <>
-          {loading && <p className="text-body text-ink-2">Loading…</p>}
+          {loading && <Loading rows={4} />}
           {!loading && upcomingDays.length === 0 && (
-            <div className="glass rounded-card p-6">
-              <p className="text-headline font-semibold">Nothing in the next two months</p>
-              <p className="mt-1 text-body text-ink-2">Exams, events and deadlines for your courses will show up here.</p>
-            </div>
+            <EmptyState title="Nothing in the next two months">
+          Exams, events and deadlines for your courses will show up here.
+        </EmptyState>
           )}
           {upcomingDays.map((d) => (
             <section key={d} aria-label={d} className="glass rounded-card p-3">

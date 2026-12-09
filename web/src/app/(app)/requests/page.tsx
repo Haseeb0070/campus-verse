@@ -7,6 +7,7 @@ import { RequestCard } from "@/components/rep-request-card";
 import { apiFetch } from "@/lib/api";
 import { useMe } from "@/lib/queries";
 import { type RepsMine, useRepRequests, useRepsMine } from "@/lib/reps";
+import { Loading } from "@/components/skeleton";
 
 function TeacherSettings({ mine }: { mine: RepsMine }) {
   const qc = useQueryClient();
@@ -90,7 +91,7 @@ export default function RequestsPage() {
       <section aria-labelledby="waiting-h" className="glass rounded-card px-5 py-3">
         <h2 id="waiting-h" className="pt-2 text-headline font-semibold">Waiting for you</h2>
         {list.isPending ? (
-          <p className="py-3 text-body text-ink-2">Loading…</p>
+          <Loading rows={2} />
         ) : waiting.length === 0 ? (
           <p className="py-3 text-body text-ink-2">Nothing right now.</p>
         ) : (

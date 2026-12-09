@@ -6,6 +6,8 @@ import { courseBg, formatDateTime } from "@/lib/format";
 import { useAssignments, useMe } from "@/lib/queries";
 import type { Assignment } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
+import { EmptyState } from "@/components/empty-state";
 
 function Row({ a, tz }: { a: Assignment; tz?: string }) {
   return (
@@ -62,21 +64,18 @@ export default function AssignmentsPage() {
         )}
       </header>
 
-      {assignments.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {assignments.isPending && <Loading rows={4} />}
       {assignments.isError && (
         <p role="alert" className="glass rounded-card p-6 text-body">
           Couldn&apos;t load assignments. Check your connection and try again.
         </p>
       )}
       {assignments.isSuccess && list.length === 0 && (
-        <div className="glass rounded-card p-6">
-          <p className="text-headline font-semibold">No assignments yet</p>
-          <p className="mt-1 text-body text-ink-2">
-            {teaches
+        <EmptyState title="No assignments yet" action={teaches ? { label: "Set an assignment", href: "/assignments/new" } : undefined}>
+          {teaches
               ? "Set the first one for a subject you teach."
               : "Work your teachers set will show up here with its due date."}
-          </p>
-        </div>
+        </EmptyState>
       )}
 
       {groups

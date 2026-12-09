@@ -6,6 +6,7 @@ import { ChipGroup } from "@/components/chip-group";
 import { PageTitle } from "@/components/page-title";
 import { apiFetch } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
+import { Loading } from "@/components/skeleton";
 
 interface DeptPerson {
   id: number;
@@ -72,7 +73,7 @@ export default function DepartmentPeoplePage() {
       </div>
 
       <section aria-label="People" className="glass rounded-card p-3">
-        {people.isPending && <p className="p-3 text-body text-ink-2">Loading…</p>}
+        {people.isPending && <Loading rows={4} />}
         {people.isError && (
           <p role="alert" className="p-3 text-body text-ink-2">
             This page is for department coordinators and admins.

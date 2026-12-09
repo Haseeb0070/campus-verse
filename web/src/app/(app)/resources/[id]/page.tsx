@@ -12,6 +12,7 @@ import { useMe } from "@/lib/queries";
 import { fileUrl, kindLabels, useResource, useShareOptions } from "@/lib/resources";
 import type { Resource, ResourceKind } from "@/lib/resources";
 import { Select } from "@/components/select";
+import { Loading } from "@/components/skeleton";
 
 const field =
   "h-11 w-full rounded-control border border-transparent bg-[var(--cv-bg)] px-3 text-body outline-none focus:border-accent";
@@ -185,7 +186,7 @@ export default function ResourcePage() {
         <ChevronLeftIcon className="size-4" /> Resources
       </Link>
 
-      {resource.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {resource.isPending && <Loading kind="text" rows={4} />}
       {notFound && (
         <div className="glass rounded-card p-6">
           <p className="text-headline font-semibold">This resource isn&apos;t available</p>

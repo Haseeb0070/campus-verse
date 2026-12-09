@@ -5,6 +5,7 @@ import { useConversations } from "@/lib/chat";
 import { courseBg } from "@/lib/format";
 import { useTeaching } from "@/lib/queries";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
 
 export default function SectionsPage() {
   const sections = useTeaching();
@@ -19,7 +20,7 @@ export default function SectionsPage() {
         <PageTitle className="mt-1 text-large-title font-bold" text="My subjects" />
       </header>
 
-      {sections.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {sections.isPending && <Loading kind="cards" rows={4} />}
       {sections.data?.length === 0 && (
         <div className="glass rounded-card p-6">
           <p className="text-headline font-semibold">You&apos;re not teaching any subjects</p>
@@ -29,11 +30,11 @@ export default function SectionsPage() {
         </div>
       )}
 
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+      <ul className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
         {sections.data?.map((s) => {
           const chatId = chatFor(s.id);
           return (
-            <li key={s.id} className="glass flex flex-col gap-4 rounded-card p-5">
+            <li key={s.id} className="glass spot flex flex-col gap-4 rounded-card p-5">
               <div className="flex items-center gap-3">
                 <span
                   className={`grid size-12 shrink-0 place-items-center rounded-[14px] text-body font-bold text-white ${courseBg[s.color]}`}

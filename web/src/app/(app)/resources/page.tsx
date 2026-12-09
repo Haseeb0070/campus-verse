@@ -9,6 +9,8 @@ import { fileUrl, kindLabels, useResources, useShareOptions } from "@/lib/resour
 import type { Resource, ResourceKind } from "@/lib/resources";
 import { Select } from "@/components/select";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
+import { EmptyState } from "@/components/empty-state";
 
 function hostOf(url: string) {
   try {
@@ -148,21 +150,18 @@ export default function ResourcesPage() {
         </div>
       )}
 
-      {resources.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {resources.isPending && <Loading kind="cards" rows={4} />}
       {resources.isError && (
         <p role="alert" className="glass rounded-card p-6 text-body">
           Couldn&apos;t load resources. Check your connection and try again.
         </p>
       )}
       {resources.isSuccess && all.length === 0 && (
-        <div className="glass rounded-card p-6">
-          <p className="text-headline font-semibold">Nothing shared yet</p>
-          <p className="mt-1 text-body text-ink-2">
-            {canShare
+        <EmptyState title="Nothing shared yet">
+          {canShare
               ? "Share slides, notes, readings or links with the subjects you teach."
               : "Slides, notes and readings your teachers share will be kept here, grouped by course."}
-          </p>
-        </div>
+        </EmptyState>
       )}
       {resources.isSuccess && all.length > 0 && active.length === 0 && filtering && (
         <p className="glass rounded-card p-6 text-body text-ink-2">

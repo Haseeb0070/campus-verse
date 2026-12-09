@@ -15,6 +15,7 @@ import type { CourseRow, Structure } from "@/lib/structure";
 import type { CourseColor } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { CohortForm } from "@/components/manage/structure-forms";
+import { Loading } from "@/components/skeleton";
 
 const field =
   "h-11 w-full rounded-control border border-transparent bg-[var(--cv-bg)] px-3 text-body outline-none focus:border-accent";
@@ -621,7 +622,7 @@ export default function AcademicPage() {
           </label>
         )}
       </header>
-      {structure.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {structure.isPending && <Loading kind="cards" rows={4} />}
       {structure.isError && <p role="alert" className="glass rounded-card p-6 text-body">You can&apos;t manage courses.</p>}
       {s && (
         <>

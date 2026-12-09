@@ -7,6 +7,8 @@ import { apiFetch, errorDetail } from "@/lib/api";
 import { type QueuedReport, reasonLabels, useModerationSummary, useReports } from "@/lib/feed";
 import { relativeTime } from "@/lib/format";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
+import { EmptyState } from "@/components/empty-state";
 
 export default function ModerationPage() {
   const summary = useModerationSummary().data;
@@ -28,12 +30,11 @@ export default function ModerationPage() {
         <PageTitle className="mt-1 text-large-title font-bold" text="Moderation" />
       </header>
 
-      {reports.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {reports.isPending && <Loading rows={4} />}
       {reports.data?.length === 0 && (
-        <div className="glass rounded-card p-6">
-          <p className="text-headline font-semibold">No open reports</p>
-          <p className="mt-1 text-body text-ink-2">When someone reports a post or comment you moderate, it shows up here.</p>
-        </div>
+        <EmptyState title="No open reports">
+          When someone reports a post or comment you moderate, it shows up here.
+        </EmptyState>
       )}
       <ul className="flex flex-col gap-4">
         {reports.data?.map((r) => (

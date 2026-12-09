@@ -9,6 +9,7 @@ import { addDays, formatDay, relativeTime, startOfWeek, todayIn } from "@/lib/fo
 import { useMe, useTimetable } from "@/lib/queries";
 import type { Occurrence } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
 
 export default function TimetablePage() {
   const me = useMe();
@@ -115,7 +116,7 @@ export default function TimetablePage() {
                 )}
               </h2>
               {week.isPending ? (
-                <p className="px-2.5 py-2 text-footnote text-ink-3">Loading…</p>
+                <Loading kind="line" className="px-2.5 py-2" />
               ) : items.length === 0 ? (
                 <p className="px-2.5 py-2 text-footnote text-ink-3">No classes</p>
               ) : (

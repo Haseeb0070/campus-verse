@@ -11,6 +11,7 @@ import { kindLabels, useShareOptions } from "@/lib/resources";
 import type { Resource, ResourceKind } from "@/lib/resources";
 import { Select } from "@/components/select";
 import { PageTitle } from "@/components/page-title";
+import { EmptyState } from "@/components/empty-state";
 
 export default function ShareResourcePage() {
   const router = useRouter();
@@ -95,10 +96,9 @@ export default function ShareResourcePage() {
       </header>
 
       {options.isSuccess && courses.length === 0 ? (
-        <div className="glass rounded-card p-6">
-          <p className="text-headline font-semibold">No courses to share with</p>
-          <p className="mt-1 text-body text-ink-2">You can share material with subjects you teach.</p>
-        </div>
+        <EmptyState title="No courses to share with">
+          You can share material with subjects you teach.
+        </EmptyState>
       ) : (
         <form
           noValidate

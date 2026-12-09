@@ -9,6 +9,7 @@ import { formatDay, greeting, relativeTime, todayIn } from "@/lib/format";
 import { useOverview } from "@/lib/manage";
 import { useNotifications } from "@/lib/notifications";
 import { useMe, useNotices } from "@/lib/queries";
+import { Loading } from "@/components/skeleton";
 
 const ACTIONS = [
   { href: "/manage/people", title: "People", detail: "Add, invite, edit and reset accounts" },
@@ -106,7 +107,7 @@ export function AdminToday() {
             ))}
           </dl>
         ) : (
-          <p className="mt-3 text-body text-white/80">Loading…</p>
+          <Loading kind="line" className="mt-3" />
         )}
       </section>
 

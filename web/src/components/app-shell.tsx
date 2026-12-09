@@ -1,5 +1,6 @@
 "use client";
 
+import { Spotlight } from "@/components/spotlight";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -592,6 +593,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <Toasts toasts={toasts} onDismiss={dismiss} />
       <Helper />
+      <Spotlight />
     </div>
   );
 }

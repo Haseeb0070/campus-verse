@@ -7,6 +7,8 @@ import { relativeTime } from "@/lib/format";
 import { useCorrectionQueue } from "@/lib/profile";
 import type { ManagedCorrection } from "@/lib/profile";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
+import { EmptyState } from "@/components/empty-state";
 
 function RequestRow({ c }: { c: ManagedCorrection }) {
   const queryClient = useQueryClient();
@@ -77,15 +79,12 @@ export default function RequestsPage() {
         <p className="text-body font-semibold text-ink-2">People asking to fix their records</p>
         <PageTitle className="mt-1 text-large-title font-bold" text="Record fixes" />
       </header>
-      {queue.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {queue.isPending && <Loading rows={2} />}
       {queue.isSuccess && items.length === 0 && (
-        <div className="glass rounded-card p-6">
-          <p className="text-headline font-semibold">No open requests</p>
-          <p className="mt-1 text-body text-ink-2">
-            When someone reports a wrong name, email or enrollment from their profile, it shows up
+        <EmptyState title="No open requests">
+          When someone reports a wrong name, email or enrollment from their profile, it shows up
             here. Fix the record under People or in the timetable import, then mark it fixed.
-          </p>
-        </div>
+        </EmptyState>
       )}
       {items.length > 0 && (
         <section aria-label="Open requests" className="glass rounded-card p-3">

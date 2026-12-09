@@ -12,6 +12,7 @@ import { formatTime, relativeTime, toLocalInput } from "@/lib/format";
 import { categoryTone, useAttendees, useEvent } from "@/lib/events";
 import type { CampusEvent } from "@/lib/events";
 import { useMe } from "@/lib/queries";
+import { Loading } from "@/components/skeleton";
 
 function when(e: CampusEvent, tz?: string) {
   const day = (iso: string) =>
@@ -103,7 +104,7 @@ export default function EventPage() {
       <Link href="/calendar" className="inline-flex items-center gap-1 self-start text-footnote font-semibold text-accent-ink">
         <ChevronLeftIcon className="size-4" /> Calendar
       </Link>
-      {event.isPending && <p className="text-body text-ink-2">Loading…</p>}
+      {event.isPending && <Loading kind="text" rows={4} />}
       {notFound && (
         <div className="glass rounded-card p-6">
           <p className="text-headline font-semibold">This event isn&apos;t available</p>

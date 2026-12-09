@@ -10,6 +10,7 @@ import { fileSize, formatDateTime, relativeTime } from "@/lib/format";
 import { useAudiences, useMyNotices, useNotices } from "@/lib/queries";
 import type { MyNotice, Notice } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { Loading } from "@/components/skeleton";
 
 export default function NoticesPage() {
   const notices = useNotices();
@@ -77,7 +78,7 @@ export default function NoticesPage() {
         <h2 id="board-h" className="sr-only">
           Notice board
         </h2>
-        {notices.isPending && <p className="text-body text-ink-2">Loading notices…</p>}
+        {notices.isPending && <Loading kind="cards" rows={2} />}
         {notices.data?.length === 0 && (
           <div className="note note-in relative mx-auto max-w-sm rounded-md bg-paper px-6 pt-7 pb-6 text-center" style={{ "--tilt": "-1deg" } as React.CSSProperties}>
             <Pushpin className="pin absolute -top-2.5 left-1/2 size-7 -translate-x-1/2 text-ink-3" />
