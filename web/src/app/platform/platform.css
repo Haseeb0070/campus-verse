@@ -1,0 +1,77 @@
+/* The platform area's own look: CampusVerse's, not any campus's. While the platform area is open
+   <html> carries data-area="platform" (see layout.tsx), and these tokens replace whichever
+   campus theme the rest of the site is wearing: cool neutral greys, ink-blue for actions, plain
+   sans-serif headings, tighter corners. `html:root[data-area]` outranks a theme's `html:root`
+   (lib/theme.ts), and the dark rule outranks a theme's dark rule, whatever order they load in. */
+
+html:root[data-area="platform"] {
+  --cv-bg: #f4f5f7;
+  --cv-surface: #ffffff;
+  --cv-surface-thick: #ffffff;
+  --cv-fill: #eff1f4;
+  --cv-fill-strong: #e2e5ea;
+  --cv-rim: #dfe2e8;
+  --cv-shadow: 0 1px 2px rgb(20 28 45 / 0.05);
+  --cv-shadow-pop: 0 12px 28px -8px rgb(20 28 45 / 0.2);
+  --cv-divider: rgb(20 28 45 / 0.09);
+
+  --cv-ink: #171a21;
+  --cv-ink-2: #4a5160;
+  --cv-ink-3: #697182;
+
+  --cv-accent: #24406e;
+  --cv-accent-ink: #24406e;
+  --cv-on-accent: #ffffff;
+  --cv-success: #2f7d4f;
+  --cv-warning: #b7791f;
+  --cv-danger: #b42318;
+  --cv-success-ink: #1f5d39;
+  --cv-warning-ink: #7a4f12;
+  --cv-danger-ink: #8f1d14;
+
+  --cv-side: #171a21;
+  --cv-side-line: rgb(255 255 255 / 0.08);
+  --cv-hero: #171a21;
+  --cv-hero-line: #2a2f3a;
+
+  --cv-card-border: var(--cv-rim);
+  --cv-card-shadow: var(--cv-shadow);
+  --cv-radius-card: 14px;
+  --cv-radius-row: 10px;
+  --cv-radius-control: 10px;
+
+  --font-display: var(--font-sans);
+}
+
+html:root[data-area="platform"][data-theme="dark"] {
+  --cv-bg: #0f1114;
+  --cv-surface: #181b20;
+  --cv-surface-thick: #1e2127;
+  --cv-fill: #20242b;
+  --cv-fill-strong: #2a2f38;
+  --cv-rim: #2a2f38;
+  --cv-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --cv-shadow-pop: 0 14px 30px -8px rgb(0 0 0 / 0.65);
+  --cv-divider: rgb(255 255 255 / 0.08);
+
+  --cv-ink: #eceef2;
+  --cv-ink-2: #b9bfcb;
+  --cv-ink-3: #8f97a6;
+
+  --cv-accent: #9dbcf0;
+  --cv-accent-ink: #b4ccf5;
+  --cv-on-accent: #0d1626;
+  --cv-success: #5fb07f;
+  --cv-warning: #d9a24a;
+  --cv-danger: #e5675a;
+  --cv-success-ink: #9bd6b1;
+  --cv-warning-ink: #efc985;
+  --cv-danger-ink: #f5a59c;
+
+  --cv-side: #0b0d10;
+  --cv-hero: #0b0d10;
+  --cv-hero-line: #22262e;
+
+  --cv-card-border: var(--cv-rim);
+  --cv-card-shadow: var(--cv-shadow);
+}

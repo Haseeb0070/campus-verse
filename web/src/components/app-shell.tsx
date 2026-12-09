@@ -30,7 +30,6 @@ import {
   FlagIcon,
   LogoMark,
   ManageIcon,
-  PlatformIcon,
   MoreIcon,
   NoticesIcon,
   PersonIcon,
@@ -228,7 +227,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.location.replace("/");
   }
 
-  if (me.isPending || unauthorized) {
+  // An account with no campus (a platform owner who only runs CampusVerse) has nothing here:
+  // the platform area is its own place, at its own address.
+  const noCampus = !!me.data && !me.data.institution;
+  useEffect(() => {
+    if (noCampus) window.location.replace("/platform");
+  }, [noCampus]);
+
+  if (me.isPending || unauthorized || noCampus) {
     return <div className="min-h-screen" aria-busy="true" aria-label="Loading" />;
   }
   if (me.isError) {
@@ -287,9 +293,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : user.roles.includes("department_coordinator")
         ? [{ href: "/manage/academic", label: "Department", Icon: ManageIcon, group: "Administration" as const }]
         : []),
-    ...(user.platform_owner
-      ? [{ href: "/platform", label: "Platform", Icon: PlatformIcon, group: "Administration" as const }]
-      : []),
   ];
   // Phones get four tabs; everything else sits under More.
   const primaryHrefs = hasClasses ? ["/today", "/timetable", "/assignments", "/chat"] : ["/today", "/notices", "/chat", "/manage"];

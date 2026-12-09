@@ -23,7 +23,7 @@ themed controls instead of the browser's own, no gradient backgrounds.
 
 | Role | What they do |
 |---|---|
-| **Platform owner** | Runs CampusVerse itself, in the **Platform** console: adds campuses, gives each its first admin, keeps their details and a student limit, sees each campus's usage, pauses a campus, and approves or declines campuses that ask to join (the public `/join` page). Platform owners are Django superusers and the emails in `PLATFORM_OWNERS`. |
+| **Platform owner** | Runs CampusVerse itself, in the **Platform** console: adds campuses, gives each its first admin, keeps their details and a student limit, sees each campus's usage, pauses a campus, and approves or declines campuses that ask to join (the public `/join` page). The platform area is separate from the campuses' app: its own address (`/platform`), its own sign-in (`/platform/sign-in`), its own navigation and look. Platform owners are Django superusers and the emails in `PLATFORM_OWNERS`; an owner needn't belong to a campus (`python manage.py add_platform_owner you@example.com --first-name You` makes one who signs in to the platform area only and is kept out of every campus). |
 | **Campus admin** | Runs one campus from **Manage**: people and invites, roles, sections and subjects, terms, the timetable, imports and sync, reports, record fixes, the audit log and the campus's look. |
 | **Department coordinator** | Manages the sections and subjects of their own departments, sees their people and a department report, and corrects attendance. |
 | **Teacher** | Teaches subjects: changes classes (cancel, move, new room, running late), posts notices and material, sets and marks coursework, takes attendance, and decides whether CR/GR changes need their approval. |
@@ -84,7 +84,8 @@ uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
 
-The superuser is also a platform owner, so it can open the Platform console.
+The superuser is also a platform owner, so it can sign in at `/platform/sign-in`. It belongs to no
+campus, so it sees the platform area only.
 
 **3. Web app** on http://localhost:3000. It forwards `/api` and `/_allauth` to Django, so sign-in
 cookies stay on one address. If Django runs on another port, copy `web/.env.example` to
