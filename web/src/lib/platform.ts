@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "./api";
 
 export interface CollegeAdmin {
@@ -59,6 +59,16 @@ export function useCollegeUsage(id: number, enabled: boolean) {
     queryKey: ["platform", "usage", id],
     queryFn: () => apiFetch<CollegeUsage>(`/api/platform/colleges/${id}/usage`),
     enabled,
+  });
+}
+
+/** Every campus's usage at once, in the order of `ids` (the Usage & limits page). */
+export function useAllUsage(ids: number[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ["platform", "usage", id],
+      queryFn: () => apiFetch<CollegeUsage>(`/api/platform/colleges/${id}/usage`),
+    })),
   });
 }
 

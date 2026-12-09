@@ -468,3 +468,45 @@ def help_admin(owner, institution: Institution, user_id: int, action: str) -> Us
     audit.record(actor=owner, action=f"platform.admin_{action}", target=institution,
                  changes={"admin": admin.email})
     return admin
+
+
+# Platform owners with no college ---------------------------------------------------------------
+
+
+@transaction.atomic
+def add_owner(*, email: str, first_name: str, last_name: str = "") -> User:
+    """A platform owner who belongs to no college: they sign in to the platform area only. Made
+    from the server (manage.py add_platform_owner), never from a web page. The account sets its
+    own password from the emailed link."""
+    from django.core.mail import send_mail
+
+    from .people import invite_link
+
+    email = (email or "").strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        raise ValidationError("Enter the owner's email address.") from None
+    if not first_name.strip():
+        raise ValidationError("Enter the owner's first name.")
+    if User.objects.filter(email__iexact=email).exists():
+        raise ValidationError(f"{email} already has a CampusVerse account. Use another email.")
+    # A superuser is a platform owner (is_platform_owner). Not staff: no Django admin.
+    user = User.objects.create_user(email=email, first_name=first_name.strip(),
+                                    last_name=last_name.strip(), kind=User.Kind.STAFF,
+                                    institution=None, is_superuser=True)
+    user.set_unusable_password()
+    user.save(update_fields=["password"])
+    EmailAddress.objects.create(user=user, email=email, verified=True, primary=True)
+    audit.record(actor=None, action="platform.owner_added", target=user,
+                 changes={"owner": email})
+    link = invite_link(user)
+    transaction.on_commit(lambda: send_mail(
+        subject="You run CampusVerse: set your password",
+        message=(f"Hi {user.first_name},\n\nYou were added as a CampusVerse platform owner: you "
+                 "add campuses, answer their requests and keep their limits.\n\n"
+                 f"Set your password to get started:\n{link}\n\n"
+                 "This link works once and expires in a few days. Then sign in at "
+                 "/platform/sign-in."),
+        from_email=None, recipient_list=[email], fail_silently=True))
+    return user

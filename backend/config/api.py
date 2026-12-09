@@ -7,7 +7,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from ninja import NinjaAPI
 from ninja.decorators import decorate_view
 from ninja.errors import HttpError
-from ninja.security import django_auth
+from ninja.security import SessionAuth
 
 from apps.academic.api import router as sections_router
 from apps.administration.api import router as manage_router
@@ -32,6 +32,29 @@ from apps.search.api import router as search_router
 logger = logging.getLogger(__name__)
 
 
+def keep_out_of_colleges(request, user) -> None:
+    """An account with no college (a platform owner who only runs CampusVerse) may read itself,
+    set light or dark, and use the platform console. Everything else belongs to a college, so
+    it is refused here, in one place, before any college's code runs."""
+    if user is None or not user.is_authenticated or user.institution_id is not None:
+        return
+    path = request.path_info.rstrip("/")
+    if path in ("/api/me", "/api/me/appearance"):
+        return
+    if path == "/api/platform" or path.startswith("/api/platform/"):
+        return
+    raise HttpError(403, "This account isn't part of a campus.")
+
+
+class WebSessionAuth(SessionAuth):
+    """The web app's sign-in: Django's session cookie (with its CSRF check on writes)."""
+
+    def authenticate(self, request, key):
+        user = super().authenticate(request, key)
+        keep_out_of_colleges(request, user)
+        return user
+
+
 class AppSessionAuth(XSessionTokenAuth):
     """The mobile app's sign-in: allauth's app session token, sent as X-Session-Token.
 
@@ -46,6 +69,7 @@ class AppSessionAuth(XSessionTokenAuth):
             return None  # the college is paused: the app shows the sign-in screen
         if user is not None:
             request.user = user
+            keep_out_of_colleges(request, user)
         return user
 
 
@@ -56,7 +80,7 @@ api = NinjaAPI(
     version="0.1.0",
     # The mobile app's session token, then the web app's session cookie. Token first: the
     # cookie check fails a write without a CSRF token outright, before trying anything else.
-    auth=[AppSessionAuth(), django_auth],
+    auth=[AppSessionAuth(), WebSessionAuth()],
     urls_namespace="api",
 )
 
