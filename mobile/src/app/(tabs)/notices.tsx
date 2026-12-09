@@ -67,7 +67,7 @@ export default function Notices() {
         ) : query.isError && !query.data ? (
           <Failed onRetry={() => query.refetch()} />
         ) : list.length === 0 ? (
-          <Empty
+          <Empty guide={false}
             icon="pin"
             title={filter === "all" ? "No notices" : "Nothing here"}
             body={filter === "all" ? "Notices from your campus, department and teachers appear here." : "Try another filter."}

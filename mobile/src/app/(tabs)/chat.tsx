@@ -56,6 +56,7 @@ export default function Chats() {
             <Failed onRetry={() => query.refetch()} />
           ) : list.length === 0 ? (
             <Empty
+              guide={false}
               icon="chat"
               title={{ sections: "No section chats yet", direct: "No direct messages", requests: "No requests" }[tab]}
               body={
@@ -91,7 +92,9 @@ export default function Chats() {
           <View style={{ height: 64 }} />
         </View>
       </Screen>
-      {/* Always in thumb reach, however long the list of chats gets. */}
+      {/* Always in thumb reach, however long the list of chats gets. Not when Direct is empty:
+          the empty screen already has the same button in the middle. */}
+      {tab === "direct" && !query.isPending && list.length === 0 ? null : (
       <Press
         accessibilityRole="button"
         accessibilityLabel="New message"
@@ -119,6 +122,7 @@ export default function Chats() {
           New message
         </T>
       </Press>
+      )}
     </View>
   );
 }

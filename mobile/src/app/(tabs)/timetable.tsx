@@ -135,7 +135,7 @@ export default function Timetable() {
           ) : query.isError && !query.data ? (
             <Failed onRetry={() => query.refetch()} />
           ) : list.length === 0 ? (
-            <Empty icon="calendar" title="No classes" body={`Nothing on ${formatDay(day, { month: undefined })}. Swipe for other days.`} />
+            <Empty guide={false} icon="calendar" title="No classes" body={`Nothing on ${formatDay(day, { month: undefined })}. Swipe for other days.`} />
           ) : (
             <Animated.View key={day} entering={FadeIn.duration(180)} style={{ gap: 12 }}>
               {list.map((o, i) => (

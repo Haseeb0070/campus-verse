@@ -92,7 +92,7 @@ export default function Work() {
         ) : query.isError && !query.data ? (
           <Failed onRetry={() => query.refetch()} />
         ) : list.length === 0 ? (
-          <Empty
+          <Empty guide={false}
             icon="clipboard"
             mood={tab === "due" ? "proud" : "calm"}
             title={{ teaching: "No assignments yet", due: "You're all caught up", in: "Nothing handed in yet", marked: "No marks yet" }[tab]}

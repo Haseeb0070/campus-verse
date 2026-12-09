@@ -548,7 +548,10 @@ export function Empty({
   body,
   action,
   mood,
+  guide = true,
 }: {
+  /** False on screens whose header already shows the guide: the icon stands in, so it isn't there twice. */
+  guide?: boolean;
   icon: IconName;
   title: string;
   body?: string;
@@ -558,7 +561,7 @@ export function Empty({
   const p = useTheme();
   return (
     <View style={{ alignItems: "center", paddingVertical: 40, paddingHorizontal: 24, gap: 10 }}>
-      {p.guide.inApp ? (
+      {p.guide.inApp && guide ? (
         <View accessible={false} style={{ width: 84, height: 84, marginBottom: -4 }}>
           <Verse size={84} state={mood ?? EMPTY_MOOD[icon] ?? "calm"} settleAfterMs={2000} />
         </View>
