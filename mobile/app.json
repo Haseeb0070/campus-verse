@@ -2,7 +2,7 @@
   "expo": {
     "name": "CampusVerse",
     "slug": "campusverse",
-    "version": "1.3.10",
+    "version": "1.3.11",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "campusverse",
@@ -24,7 +24,7 @@
       },
       "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": true,
-      "versionCode": 17,
+      "versionCode": 18,
       "intentFilters": [
         {
           "action": "VIEW",
