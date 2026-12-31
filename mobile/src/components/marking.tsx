@@ -78,7 +78,7 @@ export function TeacherPanel({ a, tz }: { a: Assignment; tz?: string }) {
         ) : null}
         <FormError text={error} />
         <Divider />
-        <DownloadRow label="Download marks (Excel)" path={`/api/assignments/${a.id}/grades.csv`} name={`${a.course_code} ${a.title} marks.csv`} />
+        <DownloadRow label="Download marks (CSV, opens in Excel)" path={`/api/assignments/${a.id}/grades.csv`} name={`${a.course_code} ${a.title} marks.csv`} />
         {(a.submitted_count ?? 0) === 0 ? (
           <Button label="Delete assignment" icon="trash" variant="danger" onPress={confirmDelete} />
         ) : null}

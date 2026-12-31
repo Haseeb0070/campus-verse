@@ -1,8 +1,10 @@
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { Button, Card, Divider, Empty, Failed, Pill, Skeleton, T, Toggle } from "@/components/ui";
 import { errorDetail } from "@/lib/api";
+import { confirm } from "@/lib/confirm";
 import { formatDay, relativeTime } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 import {
@@ -43,7 +45,7 @@ export default function Requests() {
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
       <StackHeader title="Class requests" subtitle="Lectures cancelled or shifted on CR and GR call" />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView refreshControl={<PullToRefresh refetch={[list.refetch]} />} contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: insets.bottom + 32 }}>
         {teacher && mine ? <TeacherSettings mine={mine} /> : null}
 
         {list.isPending ? (
@@ -135,14 +137,29 @@ function RequestRow({ r }: { r: RepRequest }) {
       {r.can_decide ? (
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Button label="Approve" style={{ flex: 1 }} busy={answer.isPending} onPress={() => answer.mutate({ id: r.id, kind: "decide", yes: true, version: r.version })} />
-          <Button label="Decline" variant="secondary" style={{ flex: 1 }} onPress={() => answer.mutate({ id: r.id, kind: "decide", yes: false })} />
+          <Button label="Decline" variant="secondary" style={{ flex: 1 }} disabled={answer.isPending} onPress={() => answer.mutate({ id: r.id, kind: "decide", yes: false })} />
         </View>
       ) : null}
       {r.can_reply ? (
         <>
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Button label="Yes, I knew" style={{ flex: 1 }} busy={answer.isPending} onPress={() => answer.mutate({ id: r.id, kind: "reply", yes: true })} />
-            <Button label="No, undo it" variant="danger" style={{ flex: 1 }} onPress={() => answer.mutate({ id: r.id, kind: "reply", yes: false })} />
+            <Button
+              label="No, undo it"
+              variant="danger"
+              style={{ flex: 1 }}
+              disabled={answer.isPending}
+              onPress={async () => {
+                const ok = await confirm({
+                  title: "Undo this change?",
+                  message: `The lecture goes back as it was, and ${r.requester} can no longer change your lectures.`,
+                  ok: "Undo it",
+                  cancel: "Not now",
+                  destructive: true,
+                });
+                if (ok) answer.mutate({ id: r.id, kind: "reply", yes: false });
+              }}
+            />
           </View>
           <T variant="caption" tone="ink3">
             “No” undoes it and stops {r.requester} changing your lectures.

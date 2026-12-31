@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { useState } from "react";
+import { useDiscardGuard } from "@/lib/discard";
 import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FileRow } from "@/components/files";
 import { ChoiceField, FormError, TextArea } from "@/components/form";
 import { StackHeader } from "@/components/StackHeader";
-import { Button, Card, Chip, Empty, Field, Segmented, Skeleton, T } from "@/components/ui";
+import { Button, Card, Chip, Empty, Failed, Field, Segmented, Skeleton, T } from "@/components/ui";
 import { errorDetail, type UploadFile } from "@/lib/api";
 import { pickFiles } from "@/lib/files";
 import { KIND_LABEL, type ResourceKind, useShareOptions, useShareResource } from "@/lib/resources";
@@ -30,6 +31,7 @@ export default function ShareResourceScreen() {
   const [url, setUrl] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const release = useDiscardGuard(!!title.trim() || !!description.trim() || !!file || !!url.trim());
 
   const course = courses.find((c) => c.offering_id === courseId) ?? (courses.length === 1 ? courses[0] : undefined);
   const allKeys = course ? course.sections.map((s) => s.key) : [];
@@ -73,7 +75,10 @@ export default function ShareResourceScreen() {
         url: url.trim(),
       },
       {
-        onSuccess: (r) => router.replace({ pathname: "/resources/[id]", params: { id: String(r.id) } }),
+        onSuccess: (r) => {
+          release();
+          router.replace({ pathname: "/resources/[id]", params: { id: String(r.id) } });
+        },
         onError: (err) => setFormError(errorDetail(err, "Couldn't share it. Try again.")),
       },
     );
@@ -86,6 +91,8 @@ export default function ShareResourceScreen() {
         <View style={{ padding: 16 }}>
           <Skeleton height={300} />
         </View>
+      ) : options.isError ? (
+        <Failed message="Couldn't load where you can share." onRetry={() => options.refetch()} />
       ) : !courses.length ? (
         <Empty icon="file" title="Nothing to share with" body="You can share material with the courses you teach." />
       ) : (

@@ -1,5 +1,6 @@
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { Card, CourseTag, Divider, Empty, Failed, Skeleton, T } from "@/components/ui";
 import { type CourseProgress, useProgress } from "@/lib/queries";
@@ -13,7 +14,7 @@ export default function Progress() {
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
       <StackHeader title="Progress" subtitle="Released marks and attendance" />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView refreshControl={<PullToRefresh refetch={[query.refetch]} />} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 32 }}>
         {query.isPending ? (
           <>
             <Skeleton height={180} />

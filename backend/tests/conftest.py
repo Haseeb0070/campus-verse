@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +17,11 @@ from apps.academic.models import (
 from apps.enrollment.models import SectionEnrollment, TeacherAssignment
 from apps.identity.models import RoleAssignment, User
 
+# The test term runs from September 2026 until at least four months from today, so tests that
+# use real "now" (deadlines, today's register) keep working as the calendar moves on, while tests
+# with fixed dates in autumn 2026 stay inside it.
+TERM_ENDS = max(date(2026, 12, 31), date.today() + timedelta(days=120))
+
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
@@ -32,7 +37,7 @@ def campus(db):
     cs = Department.objects.create(institution=inst, name="Computer Science", code="CS")
     term = AcademicTerm.objects.create(
         institution=inst, name="Fall 2026", code="F26",
-        starts_on=date(2026, 9, 1), ends_on=date(2026, 12, 31), is_current=True,
+        starts_on=date(2026, 9, 1), ends_on=TERM_ENDS, is_current=True,
     )  # Institution.timezone defaults to Asia/Karachi
     course = Course.objects.create(
         institution=inst, department=cs, code="CS-301", title="Data Structures"

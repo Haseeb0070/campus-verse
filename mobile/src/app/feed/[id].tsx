@@ -33,7 +33,7 @@ export default function PostScreen() {
 
   function send() {
     const body = text.trim();
-    if (!body) return;
+    if (!body || add.isPending) return; // a double tap posts once
     add.mutate(
       { body, parentId: replyTo?.id },
       {

@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { useDiscardGuard } from "@/lib/discard";
 import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FileRow } from "@/components/files";
@@ -64,6 +65,9 @@ function NoticeForm({ existing }: { existing?: MyNotice }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"draft" | "send" | null>(null);
+  const release = useDiscardGuard(
+    title !== (existing?.title ?? "") || body !== (existing?.body ?? "") || files.length > 0,
+  );
   const reach = useReach(targets);
 
   const groups = (audiences.data ?? []).reduce<Record<string, Audience[]>>((acc, a) => {
@@ -116,7 +120,11 @@ function NoticeForm({ existing }: { existing?: MyNotice }) {
         },
       },
       {
-        onSuccess: () => (router.canGoBack() ? router.back() : router.replace("/notices")),
+        onSuccess: () => {
+          release();
+          if (router.canGoBack()) router.back();
+          else router.replace("/notices");
+        },
         onError: (err) => {
           setFormError(errorDetail(err, "Couldn't save the notice. Try again."));
           setBusy(null);

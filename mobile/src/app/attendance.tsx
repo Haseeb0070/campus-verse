@@ -8,6 +8,8 @@ import { ChoiceField, DateTimeField } from "@/components/form";
 import { StackHeader } from "@/components/StackHeader";
 import { Avatar, Button, Card, Empty, Failed, Field, Skeleton, T } from "@/components/ui";
 import { errorDetail } from "@/lib/api";
+import { confirm } from "@/lib/confirm";
+import { useDiscardGuard } from "@/lib/discard";
 import { dayToDate, isoDay, matchStudents, rollLine, useReport } from "@/lib/attendance";
 import { useTeaching } from "@/lib/coursework";
 import { formatDateTime, formatDay, formatTime, todayIn } from "@/lib/format";
@@ -68,6 +70,13 @@ export default function Attendance() {
   // Your taps, over what's saved (or everyone present on a new sheet).
   const [edits, setEdits] = useState<Record<number, Mark>>({});
   const [saved, setSaved] = useState(false);
+  const unsaved = Object.keys(edits).length > 0 && !saved;
+  useDiscardGuard(unsaved, "The marks you haven't saved will be lost.");
+  /** Switching subject, day or class starts a fresh register: ask first if this one isn't saved. */
+  async function switchTo(apply: () => void) {
+    if (unsaved && !(await confirm({ title: "Discard these marks?", message: "You haven't saved this register yet.", ok: "Discard", cancel: "Keep marking", destructive: true }))) return;
+    apply();
+  }
   // A register that's already taken opens read-only; Change unlocks it.
   const [changing, setChanging] = useState(false);
   useEffect(() => {
@@ -143,10 +152,12 @@ export default function Attendance() {
           <ChoiceField
             label="Subject"
             value={sectionId}
-            onChange={(id) => {
-              setPicked(id);
-              setMeetingPick(undefined);
-            }}
+            onChange={(id) =>
+              switchTo(() => {
+                setPicked(id);
+                setMeetingPick(undefined);
+              })
+            }
             options={sections.map((x) => ({ key: x.id, label: `${x.course_code} · ${x.code}` }))}
           />
         ) : null}
@@ -155,15 +166,17 @@ export default function Attendance() {
           withTime={false}
           maxDate={dayToDate(today)}
           value={dayToDate(day)}
-          onChange={(d) => {
-            setDay(isoDay(d));
-            setMeetingPick(undefined);
-          }}
+          onChange={(d) =>
+            switchTo(() => {
+              setDay(isoDay(d));
+              setMeetingPick(undefined);
+            })
+          }
         />
         <ChoiceField
           label="Class"
           value={meetingId}
-          onChange={setMeetingPick}
+          onChange={(m) => switchTo(() => setMeetingPick(m))}
           options={[
             ...sectionClasses.map((o) => ({
               key: o.meeting_id,
@@ -201,7 +214,7 @@ export default function Attendance() {
               {counts.filter((c) => c.n).map((c) => `${c.n} ${c.label.toLowerCase()}`).join(" · ") || "No students"}
             </T>
             {!frozen && s.marks.length ? (
-              <Button label="Everyone present" variant="secondary" style={{ minHeight: 36 }} onPress={everyonePresent} />
+              <Button label="Everyone present" variant="secondary" style={{ minHeight: 44 }} onPress={everyonePresent} />
             ) : null}
           </View>
           {!frozen && s.marks.length ? <QuickMark rows={s.marks} onApply={applyMany} /> : null}
@@ -268,15 +281,16 @@ export default function Attendance() {
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 10,
+                  gap: 8,
                   backgroundColor: p.surface,
                   borderRadius: radius.lg,
                   borderWidth: p.cards.border ? 1 : 0,
                   borderColor: p.line,
-                  padding: 10,
+                  paddingVertical: 8,
+                  paddingHorizontal: 8,
                 }}
               >
-                <Avatar text={item.initials} color="sky" size={36} />
+                <Avatar text={item.initials} color="sky" size={30} />
                 <View style={{ flex: 1 }}>
                   <T variant="bodyStrong" numberOfLines={1}>
                     {item.name}
@@ -300,9 +314,11 @@ export default function Attendance() {
                         disabled={frozen}
                         onPress={() => set(item.student_id, m.key)}
                         style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 18,
+                          // 44pt tall and 38 wide (with the gap, a 42pt-wide target): big enough
+                          // to tap fast, narrow enough to leave the name readable.
+                          width: 38,
+                          height: 44,
+                          borderRadius: 14,
                           alignItems: "center",
                           justifyContent: "center",
                           backgroundColor: on ? tone : p.fill,
@@ -408,10 +424,10 @@ function QuickMark({ rows, onApply }: { rows: SheetRow[]; onApply: (ids: number[
         onSubmitEditing={() => apply("absent")}
       />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Button label="Absent" variant="secondary" style={{ minHeight: 36 }} onPress={() => apply("absent")} />
-        <Button label="Late" variant="secondary" style={{ minHeight: 36 }} onPress={() => apply("late")} />
-        <Button label="Present" variant="secondary" style={{ minHeight: 36 }} onPress={() => apply("present")} />
-        <Button label="Only these present" variant="secondary" style={{ minHeight: 36 }} onPress={() => apply("present", true)} />
+        <Button label="Absent" variant="secondary" style={{ minHeight: 44 }} onPress={() => apply("absent")} />
+        <Button label="Late" variant="secondary" style={{ minHeight: 44 }} onPress={() => apply("late")} />
+        <Button label="Present" variant="secondary" style={{ minHeight: 44 }} onPress={() => apply("present")} />
+        <Button label="Only these present" variant="secondary" style={{ minHeight: 44 }} onPress={() => apply("present", true)} />
       </View>
       {result ? (
         <T variant="callout" tone="ink2" accessibilityLiveRegion="polite">
@@ -464,7 +480,7 @@ function TermSummary({ sectionId }: { sectionId: number }) {
       })}
       <DownloadRow label="Download (Excel)" path={`/api/attendance/sections/${sectionId}/report.csv`} name={`attendance-${sectionId}.csv`} />
       <T variant="caption" tone="ink3" style={{ fontWeight: "400" }}>
-        Late counts as attended; excused classes don't count either way.
+        Late counts as attended; excused classes don&rsquo;t count either way.
       </T>
     </Card>
   );

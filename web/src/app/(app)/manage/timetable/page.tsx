@@ -1,13 +1,17 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ChangeClassDialog } from "@/components/change-class-dialog";
 import { ChipGroup } from "@/components/chip-group";
+import { ClassRow } from "@/components/class-row";
 import { TimeSelect } from "@/components/date-picker";
 import { PageTitle } from "@/components/page-title";
 import { Select } from "@/components/select";
 import { ApiError, apiFetch, errorDetail } from "@/lib/api";
-import { courseBg } from "@/lib/format";
+import { addDays, courseBg, formatDay, todayIn } from "@/lib/format";
+import { useMe } from "@/lib/queries";
+import type { Occurrence } from "@/lib/types";
 import { type WeeklyClass, type WeeklyTimetable, useWeeklyTimetable } from "@/lib/manage";
 import { Loading } from "@/components/skeleton";
 
@@ -73,6 +77,8 @@ export default function TimetablePage() {
   const [editing, setEditing] = useState<{ id: number | null; weekday: number } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pick, setPick] = useState<{ dept?: string; sem?: string; sec?: string }>({});
+  // The regular week (edit the timetable) or the real dates (cancel or move one day's class).
+  const [view, setView] = useState<"week" | "dates">("week");
 
   const data = week.data;
   const subjects = data?.subjects ?? [];
@@ -102,15 +108,18 @@ export default function TimetablePage() {
         <div>
           <PageTitle className="text-title-1 font-bold" text="Timetable" />
           <p className="mt-1 text-footnote text-ink-2">
-            The regular week{data ? ` for ${data.term}` : ""}. Changes here apply every week; to cancel or move
-            a single day, open the class from the timetable instead.
+            {view === "week"
+              ? `The regular week${data ? ` for ${data.term}` : ""}. Changes here apply every week.`
+              : "Cancel, move or change the room of one day’s class. Its students are told."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => { setEditing({ id: null, weekday: 0 }); setMessage(null); }}
+          <ChipGroup label="Show" value={view} onChange={setView}
+            options={[{ value: "week", label: "Regular week" }, { value: "dates", label: "By date" }]} />
+          {view === "week" && <button onClick={() => { setEditing({ id: null, weekday: 0 }); setMessage(null); }}
             className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
             Add a class
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -142,7 +151,9 @@ export default function TimetablePage() {
         </p>
       )}
 
-      {data && data.subjects.length > 0 && (
+      {data && view === "dates" && <ByDate sections={[...new Set(scoped?.subjects.map((x) => x.section_id) ?? [])]} />}
+
+      {data && data.subjects.length > 0 && view === "week" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {days.map((d) => (
             <section key={d.name} aria-labelledby={`day-${d.i}`} className="glass flex flex-col gap-1 rounded-card p-3">
@@ -172,6 +183,56 @@ export default function TimetablePage() {
             </section>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** The chosen section's real classes for a week, each with the same Change dialog its teacher
+ *  has: an admin or coordinator cancels, moves or re-rooms any of them. */
+function ByDate({ sections }: { sections: number[] }) {
+  const me = useMe();
+  const tz = me.data?.institution?.timezone;
+  const [later, setLater] = useState<"now" | "next">("now");
+  const [managing, setManaging] = useState<Occurrence | null>(null);
+  const start = addDays(todayIn(tz), later === "next" ? 7 : 0);
+  const results = useQueries({
+    queries: sections.map((id) => ({
+      queryKey: ["timetable", start, 7, id],
+      queryFn: () => apiFetch<Occurrence[]>(`/api/timetable?start=${start}&days=7&section=${id}`),
+    })),
+  });
+  const pending = results.some((q) => q.isPending);
+  const failed = results.find((q) => q.isError);
+  const all = results.flatMap((q) => q.data ?? []).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const byDay = new Map<string, Occurrence[]>();
+  for (const o of all) byDay.set(o.date, [...(byDay.get(o.date) ?? []), o]);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <ChipGroup label="Week" value={later} onChange={setLater}
+        options={[{ value: "now", label: "Next 7 days" }, { value: "next", label: "The week after" }]} />
+      {pending && <Loading kind="cards" rows={3} />}
+      {failed && <p role="alert" className="glass rounded-card p-6 text-body">{errorDetail(failed.error, "Couldn't load the classes.")}</p>}
+      {!pending && !failed && byDay.size === 0 && (
+        <p className="glass rounded-card p-6 text-body text-ink-2">No classes for this section in these days.</p>
+      )}
+      <div className="grid grid-cols-1 items-start gap-4 2xl:grid-cols-2">
+        {[...byDay].map(([day, list]) => (
+          <section key={day} aria-label={formatDay(day)} className="glass rounded-card p-4">
+            <h2 className="mb-1 px-2.5 text-headline font-semibold">{formatDay(day, { month: "short" })}</h2>
+            <ul className="flex flex-col gap-1">
+              {list.map((occ) => (
+                <ClassRow key={`${occ.meeting_id}-${occ.status}`} occ={occ} timeZone={tz} onManage={setManaging}
+                  past={new Date(occ.ends_at).getTime() < Date.now()} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {managing && (
+        <ChangeClassDialog key={`${managing.meeting_id}-${managing.date}-${managing.status}`} occ={managing}
+          timeZone={tz} onClose={() => setManaging(null)} asRep={null} />
       )}
     </div>
   );

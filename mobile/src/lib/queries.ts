@@ -6,11 +6,12 @@ export function useMe(enabled = true) {
   return useQuery({ queryKey: ["me"], queryFn: () => apiFetch<Me>("/api/me"), staleTime: 60_000, enabled });
 }
 
-export function useTimetable(start: string | null, days: number) {
+/** Your own classes, or with `section` one subject's (admins, coordinators, its teachers). */
+export function useTimetable(start: string | null, days: number, section?: number) {
   // Built by hand: React Native's URLSearchParams lacks most of its methods.
-  const params = `days=${days}${start ? `&start=${start}` : ""}`;
+  const params = `days=${days}${start ? `&start=${start}` : ""}${section ? `&section=${section}` : ""}`;
   return useQuery({
-    queryKey: ["timetable", start, days],
+    queryKey: ["timetable", start, days, section ?? null],
     queryFn: () => apiFetch<Occurrence[]>(`/api/timetable?${params}`),
     enabled: start !== null,
   });

@@ -1,7 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { Platform } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 import type { UploadFile } from "./api";
 import { API_URL } from "./config";
 import { tokenStore } from "./token";
@@ -51,4 +51,11 @@ export async function pickFiles(multiple = true): Promise<UploadFile[] | null> {
     size: a.size,
     file: a.file,
   }));
+}
+
+/** Opens a web link or a mail address, and says so when nothing on the phone can open it. */
+export function openLink(url: string) {
+  Linking.openURL(url).catch(() =>
+    Alert.alert("Couldn't open that", url.startsWith("mailto:") ? "There's no mail app on this phone." : "The link didn't open. Try again later."),
+  );
 }

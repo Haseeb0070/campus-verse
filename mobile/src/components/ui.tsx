@@ -243,7 +243,9 @@ export function Button({
       ) : (
         <>
           {icon && <Icon name={icon} size={18} color={look.fg} />}
-          <Text style={{ fontFamily: font.bold, fontSize: 15, color: look.fg }}>{label}</Text>
+          <Text numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 15, color: look.fg, flexShrink: 1 }}>
+            {label}
+          </Text>
         </>
       )}
     </Press>

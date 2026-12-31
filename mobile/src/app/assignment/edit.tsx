@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { useDiscardGuard } from "@/lib/discard";
 import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FileRow } from "@/components/files";
@@ -69,6 +70,9 @@ function AssignmentForm({ existing, sectionParam }: { existing?: Assignment; sec
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"draft" | "publish" | null>(null);
+  const release = useDiscardGuard(
+    title !== (existing?.title ?? "") || instructions !== (existing?.instructions ?? "") || files.length > 0,
+  );
 
   const only = sections.data?.length === 1 ? sections.data[0].id : null;
   const chosen = sectionId ?? only;
@@ -115,6 +119,7 @@ function AssignmentForm({ existing, sectionParam }: { existing?: Assignment; sec
       },
       {
         onSuccess: (newId) => {
+          release();
           if (existing) router.back();
           else router.replace({ pathname: "/assignment/[id]", params: { id: String(newId) } });
         },

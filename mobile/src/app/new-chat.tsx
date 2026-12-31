@@ -48,7 +48,7 @@ export default function NewChat() {
 
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
-      <StackHeader title="New message" subtitle="Your sections, your department's staff and admins" />
+      <StackHeader title="New message" subtitle="Your subjects, your department's staff and admins" />
       <View style={{ padding: 16 }}>
         <TextInput
           value={q}

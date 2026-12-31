@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, ScrollView, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { PostCard } from "@/components/feed";
 import { StackHeader } from "@/components/StackHeader";
 import { Button, Card, Chip, Empty, Failed, IconButton, Skeleton, T } from "@/components/ui";
 import { errorDetail, type UploadFile } from "@/lib/api";
+import { confirm } from "@/lib/confirm";
+import { useDiscardGuard } from "@/lib/discard";
 import { useAudiences, useCreatePost, useFeed } from "@/lib/feed";
 import { pickFiles } from "@/lib/files";
 import { font, radius, useTheme } from "@/theme";
@@ -14,6 +16,7 @@ export default function Feed() {
   const p = useTheme();
   const feed = useFeed();
   const [writing, setWriting] = useState(false);
+  const list = useRef<FlatList>(null);
   const posts = feed.data?.pages.flat() ?? [];
 
   return (
@@ -21,9 +24,14 @@ export default function Feed() {
       <StackHeader
         title="Campus feed"
         subtitle="Posts from your classes and campus"
-        actions={writing ? null : <IconButton icon="pencil" label="Write a post" variant="accent" onPress={() => setWriting(true)} />}
+        actions={writing ? null : <IconButton icon="pencil" label="Write a post" variant="accent" onPress={() => {
+              setWriting(true);
+              // The composer sits at the top of the list: bring it into view if you'd scrolled down.
+              list.current?.scrollToOffset({ offset: 0, animated: true });
+            }} />}
       />
       <FlatList
+        ref={list}
         data={posts}
         keyExtractor={(x) => String(x.id)}
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}
@@ -64,6 +72,12 @@ function Composer({ onDone }: { onDone: () => void }) {
   const [body, setBody] = useState("");
   const [targets, setTargets] = useState<string[]>([]);
   const [files, setFiles] = useState<UploadFile[]>([]);
+  const dirty = !!body.trim() || files.length > 0;
+  const release = useDiscardGuard(dirty, "Your post hasn't been posted.");
+  async function cancel() {
+    if (dirty && !(await confirm({ title: "Discard this post?", ok: "Discard", cancel: "Keep writing", destructive: true }))) return;
+    onDone();
+  }
   const [error, setError] = useState<string | null>(null);
 
   function toggle(key: string) {
@@ -81,7 +95,7 @@ function Composer({ onDone }: { onDone: () => void }) {
     if (!targets.length) return setError("Choose where to post.");
     create.mutate(
       { body: body.trim(), targets, files },
-      { onSuccess: onDone, onError: (err) => setError(errorDetail(err, "Couldn't post it. Try again.")) },
+      { onSuccess: () => { release(); onDone(); }, onError: (err) => setError(errorDetail(err, "Couldn't post it. Try again.")) },
     );
   }
 
@@ -139,7 +153,7 @@ function Composer({ onDone }: { onDone: () => void }) {
         ) : null}
         <View style={{ flexDirection: "row", gap: 10 }}>
           <IconButton icon="attach" label="Add a photo or file" variant="fill" onPress={attach} />
-          <Button label="Cancel" variant="secondary" style={{ flex: 1 }} onPress={onDone} />
+          <Button label="Cancel" variant="secondary" style={{ flex: 1 }} onPress={cancel} />
           <Button label="Post" style={{ flex: 1 }} busy={create.isPending} onPress={post} />
         </View>
       </Card>

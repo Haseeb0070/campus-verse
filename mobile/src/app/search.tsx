@@ -35,7 +35,7 @@ export default function Search() {
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 12, paddingBottom: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <IconButton icon="back" label="Back" variant="plain" onPress={() => router.back()} />
+        <IconButton icon="back" label="Back" variant="plain" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
         <View
           style={{
             flex: 1,
@@ -61,7 +61,11 @@ export default function Search() {
             accessibilityLabel="Search CampusVerse"
             style={{ flex: 1, fontFamily: font.regular, fontSize: 16, color: p.ink, paddingVertical: 10 }}
           />
-          {query.isFetching ? <ActivityIndicator size="small" color={p.ink3} /> : null}
+          {query.isFetching ? (
+            <ActivityIndicator size="small" color={p.ink3} />
+          ) : q ? (
+            <IconButton icon="close" label="Clear search" variant="plain" size={36} onPress={() => setQ("")} />
+          ) : null}
         </View>
       </View>
 

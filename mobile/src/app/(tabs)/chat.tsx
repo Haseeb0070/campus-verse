@@ -58,10 +58,10 @@ export default function Chats() {
             <Empty
               guide={false}
               icon="chat"
-              title={{ sections: "No section chats yet", direct: "No direct messages", requests: "No requests" }[tab]}
+              title={{ sections: "No subject chats yet", direct: "No direct messages", requests: "No requests" }[tab]}
               body={
                 {
-                  sections: "When you're enrolled in a section, its chat appears here.",
+                  sections: "When you're enrolled in a subject, its chat appears here.",
                   direct: "Start a one-to-one chat with a classmate or teacher.",
                   requests: "When someone you don't share a chat with messages you, it waits here.",
                 }[tab]

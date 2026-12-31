@@ -2,14 +2,17 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, KeyboardAvoidingView, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ClassCard } from "@/components/classes";
 import { tileLabel } from "@/components/conversations";
 import { FormError } from "@/components/form";
 import { Panel, PersonPickerSheet, PickList, SmallAction } from "@/components/manage-academic";
 import { StackHeader } from "@/components/StackHeader";
-import { Avatar, Button, Card, Divider, Empty, Failed, Field, Pill, Skeleton, T } from "@/components/ui";
+import { Avatar, Button, Card, Divider, Empty, Failed, Field, Pill, Segmented, Skeleton, T } from "@/components/ui";
 import { ApiError, errorDetail } from "@/lib/api";
-import { canManageAcademic, plural, useSectionCall, useSectionDetail, useStructure } from "@/lib/manage-academic";
-import { useMe } from "@/lib/queries";
+import { canManageAcademic, useSectionCall, useSectionDetail, useStructure } from "@/lib/manage-academic";
+import { addDays, formatDay, todayIn } from "@/lib/format";
+import { useNow } from "@/lib/now";
+import { useMe, useTimetable } from "@/lib/queries";
 import { font, radius, useTheme } from "@/theme";
 
 const STATUS = {
@@ -131,6 +134,8 @@ export default function SubjectScreen() {
               </Card>
             )}
 
+            <SubjectClasses section={id} />
+
             <Panel title="Teachers" count={s.teacher_list.length}>
               <Button
                 label="Add teacher"
@@ -247,5 +252,51 @@ export default function SubjectScreen() {
         )}
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** The subject's classes for a week, each with the same Manage class screen its teacher has: an
+ *  admin or coordinator cancels, shifts or re-rooms any of them, and the students are told. */
+function SubjectClasses({ section }: { section: number }) {
+  const me = useMe().data;
+  const tz = me?.institution?.timezone;
+  const now = useNow();
+  const [week, setWeek] = useState<"now" | "next">("now");
+  const start = addDays(todayIn(tz), week === "next" ? 7 : 0);
+  const classes = useTimetable(start, 7, section);
+  const days = new Map<string, NonNullable<typeof classes.data>>();
+  for (const o of classes.data ?? []) days.set(o.date, [...(days.get(o.date) ?? []), o]);
+
+  return (
+    <Panel title="Classes" detail="Cancel, shift or change the room of any class. Its students are told.">
+      <Segmented
+        value={week}
+        onChange={setWeek}
+        options={[
+          { key: "now", label: "Next 7 days" },
+          { key: "next", label: "The week after" },
+        ]}
+      />
+      {classes.isPending ? (
+        <Skeleton height={120} />
+      ) : classes.isError ? (
+        <Failed onRetry={() => classes.refetch()} />
+      ) : days.size === 0 ? (
+        <T variant="callout" tone="ink3">
+          No classes these days.
+        </T>
+      ) : (
+        [...days].map(([date, list]) => (
+          <View key={date} style={{ gap: 8 }}>
+            <T variant="calloutStrong" tone="ink2" style={{ marginTop: 4 }}>
+              {formatDay(date)}
+            </T>
+            {list.map((o) => (
+              <ClassCard key={`${o.meeting_id}-${o.starts_at}`} o={o} timeZone={tz} now={now} section={section} />
+            ))}
+          </View>
+        ))
+      )}
+    </Panel>
   );
 }

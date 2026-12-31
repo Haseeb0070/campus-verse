@@ -4,6 +4,7 @@ import type { IconProps } from "phosphor-react-native";
 import { ArrowBendUpLeftIcon } from "phosphor-react-native/src/icons/ArrowBendUpLeft";
 import { ArrowClockwiseIcon } from "phosphor-react-native/src/icons/ArrowClockwise";
 import { ArrowsLeftRightIcon } from "phosphor-react-native/src/icons/ArrowsLeftRight";
+import { CopyIcon } from "phosphor-react-native/src/icons/Copy";
 import { BankIcon } from "phosphor-react-native/src/icons/Bank";
 import { BellIcon } from "phosphor-react-native/src/icons/Bell";
 import { BellSlashIcon } from "phosphor-react-native/src/icons/BellSlash";
@@ -115,6 +116,7 @@ const glyphs = {
   heart: HeartIcon,
   flag: FlagIcon,
   reply: ArrowBendUpLeftIcon,
+  copy: CopyIcon,
   checks: ChecksIcon,
   block: ProhibitIcon,
 } satisfies Record<string, ComponentType<IconProps>>;

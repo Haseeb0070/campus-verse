@@ -12,6 +12,7 @@ from .services import (
     institution_today,
     next_occurrence,
     occurrences,
+    section_occurrences,
     undo_change,
 )
 
@@ -50,6 +51,9 @@ class OccurrenceOut(Schema):
 class TimetableQuery(Schema):
     start: date | None = None
     days: int = 1
+    # One subject's classes instead of your own: for admins, coordinators and its teachers, who
+    # may cancel or move any of them.
+    section: int | None = None
 
 
 class RoomOut(Schema):
@@ -87,7 +91,13 @@ def timetable(request, query: Query[TimetableQuery]):
         raise HttpError(422, "days must be between 1 and 31")
     if request.user.institution_id is None:
         return []
-    return occurrences(request.user, query.start or institution_today(request.user), query.days)
+    start = query.start or institution_today(request.user)
+    if query.section is not None:
+        try:
+            return section_occurrences(request.user, query.section, start, query.days)
+        except PermissionDenied as err:
+            raise HttpError(403, str(err)) from None
+    return occurrences(request.user, start, query.days)
 
 
 @router.get("/next", response={200: OccurrenceOut, 204: None})

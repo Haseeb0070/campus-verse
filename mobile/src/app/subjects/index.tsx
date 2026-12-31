@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tileLabel } from "@/components/conversations";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { Avatar, Button, Card, Empty, Failed, Press, Skeleton, T } from "@/components/ui";
 import { useConversations } from "@/lib/chat";
@@ -20,7 +21,7 @@ export default function SubjectsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
       <StackHeader title="Your subjects" subtitle="Subjects you teach" />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView refreshControl={<PullToRefresh refetch={[sections.refetch, conversations.refetch]} />} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 32 }}>
         {sections.isPending ? (
           <>
             <Skeleton height={150} />

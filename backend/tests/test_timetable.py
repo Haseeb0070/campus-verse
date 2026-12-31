@@ -44,7 +44,9 @@ def test_meetings_only_run_on_their_weekday_within_the_term(campus, week):
     assert occurrences(campus.ayesha, THURSDAY - timedelta(days=1), 1) == []
     week_of = occurrences(campus.ayesha, MONDAY_AFTER - timedelta(days=7), 7)
     assert [o.date for o in week_of] == [THURSDAY]
-    assert occurrences(campus.ayesha, date(2027, 1, 7), 1) == []  # after the term ends
+    # A Thursday after the term ends.
+    after = campus.term.ends_on + timedelta(days=7 - campus.term.ends_on.weekday() + 3)
+    assert occurrences(campus.ayesha, after, 1) == []
 
 
 def test_cancelled_class_still_shows_as_cancelled(campus, week):
@@ -101,6 +103,29 @@ def test_timetable_api(client, campus, week):
         ("CS-301", "2026-11-05", "scheduled")
     ]
     assert client.get("/api/timetable", {"days": 90}).status_code == 422
+
+
+def test_an_admin_can_open_and_change_any_subjects_classes(client, campus, week):
+    """An admin teaches nothing, so their own timetable is empty, but they can open any
+    subject's classes and cancel one."""
+    client.force_login(campus.admin)
+    params = {"start": THURSDAY.isoformat(), "days": 7}
+    assert client.get("/api/timetable", params).json() == []
+    rows = client.get("/api/timetable", {**params, "section": campus.s3c.pk}).json()
+    assert [(r["section_code"], r["can_manage"]) for r in rows] == [("3C", True)]
+    res = client.post("/api/timetable/changes", {
+        "meeting_id": week["thu_3c"].pk, "date": THURSDAY.isoformat(), "status": "cancelled",
+    }, content_type="application/json")
+    assert res.status_code == 201, res.content
+    assert ScheduleChange.objects.filter(meeting=week["thu_3c"], status="cancelled").exists()
+
+
+def test_a_student_or_another_teacher_cant_open_a_subjects_classes(client, campus, week):
+    for person in (campus.ayesha, campus.teacher):
+        client.force_login(person)
+        res = client.get("/api/timetable", {"start": THURSDAY.isoformat(), "days": 7,
+                                            "section": campus.s3c.pk})
+        assert res.status_code == 403
 
 
 def test_me_api_lists_sections_and_roles(client, campus):

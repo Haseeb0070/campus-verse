@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { canTakeAttendance, changeOf, isCancelled, isOff, KIND, place, takeAttendance } from "@/components/classes";
 import { AdminToday } from "@/components/AdminToday";
 import { Icon } from "@/components/Icon";
 import { Tile } from "@/components/Tile";
 import { HeaderActions, Screen } from "@/components/Screen";
 import { Button, Card, CourseTag, Divider, Failed, Pill, Press, SectionHeader, Skeleton, T } from "@/components/ui";
+import { openLink } from "@/lib/files";
 import { useConversations } from "@/lib/chat";
 import { useNow } from "@/lib/now";
 import { addDays, formatDay, formatTime, greeting, minutesUntil, relativeTime, todayIn } from "@/lib/format";
@@ -48,7 +49,7 @@ function ClassToday() {
       title={formatDay(today, { day: undefined, month: undefined })}
       actions={<HeaderActions profile />}
       verse={soon ? "excited" : "happy"}
-      refreshKeys={[["timetable"], ["assignments"], ["chat"], ["notices"], ["notifications"], ["reps"]]}
+      refreshKeys={[["timetable"], ["assignments"], ["chat"], ["notices"], ["notifications"], ["reps"], ["events"], ["feed"]]}
     >
       <View style={{ paddingHorizontal: 16, gap: 26 }}>
         {firstName ? (
@@ -197,9 +198,9 @@ function UpNext({
           />
         ) : null}
         {o.mode === "online" && o.online_url ? (
-          <Button label="Join" variant="field" style={{ flex: 1 }} onPress={() => Linking.openURL(o.online_url)} />
+          <Button label="Join" variant="field" style={{ flex: 1 }} onPress={() => openLink(o.online_url)} />
         ) : manage ? null : (
-          <Button label="Timetable" variant="field" style={{ flex: chat ? 0 : 1 }} onPress={() => router.navigate("/timetable")} />
+          <Button label="Timetable" variant="field" style={chat ? undefined : { flex: 1 }} onPress={() => router.navigate("/timetable")} />
         )}
         {/* Its teacher changes the lecture (cancel, room, move, running late); a CR/GR asks to. */}
         {manage ? (

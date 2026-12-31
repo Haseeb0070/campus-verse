@@ -5,11 +5,13 @@ import { KeyboardAvoidingView, ScrollView, TextInput, View } from "react-native"
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/Icon";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { FileRow } from "@/components/files";
 import { TeacherPanel } from "@/components/marking";
 import { Button, Card, Divider, Failed, Pill, Skeleton, T } from "@/components/ui";
-import { errorDetail, type UploadFile } from "@/lib/api";
+import { errorDetail, type UploadFile, goneMessage } from "@/lib/api";
+import { confirm } from "@/lib/confirm";
 import { pickFiles } from "@/lib/files";
 import { formatDateTime, relativeTime } from "@/lib/format";
 import { useAssignment, useMe, useSubmit, useUploadRules } from "@/lib/queries";
@@ -35,9 +37,9 @@ export default function AssignmentScreen() {
           <Skeleton height={220} />
         </View>
       ) : !a ? (
-        <Failed onRetry={() => query.refetch()} />
+        <Failed message={goneMessage(query.error, "assignment")} onRetry={() => query.refetch()} />
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
+        <ScrollView refreshControl={<PullToRefresh refetch={[query.refetch]} />} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
           <Overview a={a} tz={tz} />
           {a.instructions ? (
             <Card style={{ gap: 8 }}>
@@ -138,11 +140,22 @@ function StudentSide({ a, tz }: { a: Assignment; tz?: string }) {
     setFiles((list) => [...list, ...picked]);
   }
 
-  function send() {
+  async function send() {
     setError(null);
+    if (submit.isPending) return;
     if (wantsText && !wantsFiles && !text.trim()) return setError("Write your answer first.");
     if (wantsFiles && !wantsText && !files.length) return setError("Add at least one file.");
     if (!text.trim() && !files.length) return setError("Write an answer or add a file.");
+    // A limited number of attempts: a mis-tap shouldn't use one up.
+    if (Number.isFinite(left)) {
+      const ok = await confirm({
+        title: "Hand it in now?",
+        message: left === 1 ? "This is your last attempt: you can't change it after." : `You'll have ${left - 1} ${left - 1 === 1 ? "attempt" : "attempts"} left after this.`,
+        ok: "Hand in",
+        cancel: "Not yet",
+      });
+      if (!ok) return;
+    }
     submit.mutate(
       { text: text.trim(), files },
       {

@@ -72,3 +72,11 @@ export function appendFile(form: FormData, field: string, f: UploadFile) {
   // React Native reads {uri, name, type} objects; the DOM typings don't know that.
   else form.append(field, { uri: f.uri, name: f.name, type: f.type } as unknown as Blob);
 }
+
+/** For a detail screen that failed to load: "may have been removed" when the item is gone or
+ *  closed to you (404/403), so it doesn't wrongly blame the connection. */
+export function goneMessage(err: unknown, what: string): string | undefined {
+  return err instanceof ApiError && [403, 404].includes(err.status)
+    ? `This ${what} may have been removed, or isn't shared with you any more.`
+    : undefined;
+}

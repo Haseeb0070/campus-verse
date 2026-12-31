@@ -1,12 +1,14 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/Icon";
 import { ResourceManage } from "@/components/resource-manage";
+import { goneMessage } from "@/lib/api";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { Button, Card, Divider, Failed, Pill, Skeleton, T } from "@/components/ui";
-import { openFile } from "@/lib/files";
+import { openFile, openLink } from "@/lib/files";
 import { fileSize, formatDateTime, relativeTime } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 import { resourceFilePath, useResource } from "@/lib/resources";
@@ -42,9 +44,9 @@ export default function ResourceScreen() {
           <Skeleton height={120} />
         </View>
       ) : !r ? (
-        <Failed onRetry={() => query.refetch()} />
+        <Failed message={goneMessage(query.error, "material")} onRetry={() => query.refetch()} />
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
+        <ScrollView refreshControl={<PullToRefresh refetch={[query.refetch]} />} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
           <View style={{ backgroundColor: p.field, borderRadius: radius.xl, padding: 20, gap: 12 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <View style={{ backgroundColor: p.fieldLine, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 }}>
@@ -69,7 +71,7 @@ export default function ResourceScreen() {
                 onPress={() => open(r.file!)}
               />
             ) : r.url ? (
-              <Button label="Open link" icon="online" onPress={() => Linking.openURL(r.url)} />
+              <Button label="Open link" icon="online" onPress={() => openLink(r.url)} />
             ) : null}
             {r.file ? (
               <T variant="caption" tone="onFieldMuted" style={{ fontWeight: "400", textAlign: "center" }}>

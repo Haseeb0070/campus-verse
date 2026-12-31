@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -73,7 +73,7 @@ def test_change_must_target_a_real_occurrence(campus, meetings):
         change_class(campus.teacher, meeting=meetings["3b_thu"], day=MONDAY, status=S.CANCELLED)
     with pytest.raises(ValidationError, match="within the term"):
         change_class(campus.teacher, meeting=meetings["3b_thu"], day=THURSDAY, status=S.MOVED,
-                     new_date=date(2027, 2, 1))
+                     new_date=campus.term.ends_on + timedelta(days=10))
     with pytest.raises(ValidationError, match="end after"):
         change_class(campus.teacher, meeting=meetings["3b_thu"], day=THURSDAY, status=S.MOVED,
                      new_date=MONDAY, new_starts_at=time(15, 0), new_ends_at=time(14, 0))

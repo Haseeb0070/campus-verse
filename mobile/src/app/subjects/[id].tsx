@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Linking, ScrollView, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tileLabel } from "@/components/conversations";
 import { DownloadRow } from "@/components/files";
+import { openLink } from "@/lib/files";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { Avatar, Button, Card, Divider, Failed, Pill, Press, Skeleton, T } from "@/components/ui";
 import { ApiError, apiFetch, errorDetail } from "@/lib/api";
@@ -43,7 +45,7 @@ export default function RosterScreen() {
       ) : !r ? (
         <Failed message={notYours ? "You can only see rosters for subjects you teach." : undefined} onRetry={() => roster.refetch()} />
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
+        <ScrollView refreshControl={<PullToRefresh refetch={[roster.refetch, reps.refetch]} />} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
           <View style={{ backgroundColor: p.field, borderRadius: radius.xl, padding: 20, gap: 12, flexDirection: "row", alignItems: "center" }}>
             <Avatar text={tileLabel(r.section.course_code)} color={r.section.color} size={56} />
             <View style={{ flex: 1 }}>
@@ -171,7 +173,7 @@ function PersonLink({ person, badge }: { person: Person; badge?: string }) {
     <Press
       accessibilityRole="link"
       accessibilityLabel={`${person.name}${badge ? `, ${badge}` : ""}. Email ${person.email}`}
-      onPress={() => Linking.openURL(`mailto:${person.email}`)}
+      onPress={() => openLink(`mailto:${person.email}`)}
       scaleTo={0.99}
       style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 4 }}
     >

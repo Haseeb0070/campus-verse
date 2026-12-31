@@ -3,9 +3,11 @@ import { useMemo, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { changeOf, isOff, place } from "@/components/classes";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { Button, Card, Chip, Failed, Pill, Segmented, Skeleton, T, Toggle } from "@/components/ui";
 import { errorDetail } from "@/lib/api";
+import { confirm } from "@/lib/confirm";
 import { addDays, formatDay, formatTime, todayIn } from "@/lib/format";
 import { useNow } from "@/lib/now";
 import { useMe, useTimetable } from "@/lib/queries";
@@ -27,13 +29,13 @@ const leave = () => (router.canGoBack() ? router.back() : router.replace("/timet
  * approves first).
  */
 export default function ClassScreen() {
-  const { meeting, date } = useLocalSearchParams<{ meeting: string; date: string }>();
+  const { meeting, date, section } = useLocalSearchParams<{ meeting: string; date: string; section?: string }>();
   const p = useTheme();
   const insets = useSafeAreaInsets();
   const me = useMe().data;
   const tz = me?.institution?.timezone;
   const now = useNow();
-  const day = useTimetable(date ?? null, 1);
+  const day = useTimetable(date ?? null, 1, section ? Number(section) : undefined);
   const o = day.data?.find((x) => String(x.meeting_id) === meeting && x.date === date);
   const { undo } = useClassChange();
 
@@ -52,7 +54,7 @@ export default function ClassScreen() {
       ) : !o ? (
         <Failed message="This class isn't in the timetable for that day any more." onRetry={() => day.refetch()} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
+        <ScrollView refreshControl={<PullToRefresh refetch={[day.refetch]} />} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
           <View style={{ backgroundColor: p.field, borderRadius: radius.xl, padding: 20, gap: 8 }}>
             <T tone="onField" style={{ fontFamily: font.display, fontSize: 26, lineHeight: 30 }}>
               {o.course_title}
@@ -147,8 +149,9 @@ function ChangeForm({ o, tz }: { o: Occurrence; tz?: string }) {
     return `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
   }
 
-  function save() {
+  async function save() {
     setError(null);
+    if (make.isPending || late.isPending) return;
     if (action === "late") {
       return late.mutate(
         { meeting_id: o.meeting_id, date: o.date, minutes: lateBy, note: note.trim() },
@@ -158,6 +161,22 @@ function ChangeForm({ o, tz }: { o: Occurrence; tz?: string }) {
     if (action === "room_changed" && !roomId) return setError("Choose the new room.");
     if (action === "moved" && !newDate) return setError("Choose the day it moves to.");
     const s = newStart ?? start;
+    // Cancelling or moving reaches every student at once: ask first.
+    if (action === "cancelled" || action === "moved") {
+      const ok = await confirm({
+        title: action === "cancelled" ? `Cancel ${o.course_code} on ${formatDay(o.date)}?` : `Move ${o.course_code}?`,
+        message:
+          action === "cancelled"
+            ? notify
+              ? "The class is cancelled and every student is told now."
+              : "The class is cancelled. Students see it on their timetable."
+            : `It moves to ${formatDay(newDate!)} at ${s}.${notify ? " Every student is told now." : ""}`,
+        ok: action === "cancelled" ? "Cancel class" : "Move class",
+        cancel: "Keep it",
+        destructive: action === "cancelled",
+      });
+      if (!ok) return;
+    }
     make.mutate(
       {
         meeting_id: o.meeting_id,

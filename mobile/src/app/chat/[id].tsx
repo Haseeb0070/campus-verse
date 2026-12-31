@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,6 +34,7 @@ import { Icon } from "@/components/Icon";
 import { StackHeader } from "@/components/StackHeader";
 import { ChatVerse, PEEK } from "@/components/verse/ChatVerse";
 import { Avatar, Button, Failed, IconButton, Press, Skeleton, T } from "@/components/ui";
+import { confirm } from "@/lib/confirm";
 import { apiFetch, errorDetail, type UploadFile } from "@/lib/api";
 import { deleteChat, quoteOf, REACTIONS, setBlocked, useChat, useConversation } from "@/lib/chat";
 import { useNow } from "@/lib/now";
@@ -76,8 +78,12 @@ export default function Thread() {
 
   async function toggleMute() {
     if (!c) return;
-    await apiFetch(`/api/chat/conversations/${c.id}/mute`, { method: "POST", body: JSON.stringify({ muted: !c.muted }) }).catch(() => {});
-    qc.invalidateQueries({ queryKey: ["chat"] });
+    try {
+      await apiFetch(`/api/chat/conversations/${c.id}/mute`, { method: "POST", body: JSON.stringify({ muted: !c.muted }) });
+      qc.invalidateQueries({ queryKey: ["chat"] });
+    } catch (err) {
+      Alert.alert(c.muted ? "Couldn't unmute" : "Couldn't mute", errorDetail(err, "Try again."));
+    }
   }
 
   async function block(blocked: boolean) {
@@ -100,10 +106,13 @@ export default function Thread() {
       if (globalThis.confirm?.(`Block ${name}? ${text}`)) go();
       return;
     }
-    Alert.alert(`Block ${name}?`, text, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Block", style: "destructive", onPress: go },
-    ]);
+    // After the menu has closed: an alert raised while it closes is dropped on iOS.
+    setTimeout(() => {
+      Alert.alert(`Block ${name}?`, text, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Block", style: "destructive", onPress: go },
+      ]);
+    }, 300);
   }
 
   function confirmDelete() {
@@ -123,20 +132,27 @@ export default function Thread() {
       if (globalThis.confirm?.(`Delete this chat? ${text}`)) go();
       return;
     }
-    Alert.alert("Delete this chat?", text, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete chat", style: "destructive", onPress: go },
-    ]);
+    setTimeout(() => {
+      Alert.alert("Delete this chat?", text, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete chat", style: "destructive", onPress: go },
+      ]);
+    }, 300);
   }
 
+  const [answering, setAnswering] = useState<"accept" | "decline" | null>(null);
   async function answer(accept: boolean) {
-    if (!c) return;
+    if (!c || answering) return;
+    if (!accept && !(await confirm({ title: `Decline ${c.other?.name ?? "this request"}?`, message: "They can't message you in this chat. They aren't told.", ok: "Decline", cancel: "Not now", destructive: true }))) return;
+    setAnswering(accept ? "accept" : "decline");
     try {
       await apiFetch(`/api/chat/conversations/${c.id}/request/${accept ? "accept" : "decline"}`, { method: "POST" });
       qc.invalidateQueries({ queryKey: ["chat"] });
       if (!accept) router.back();
     } catch (err) {
       Alert.alert("Couldn't answer", errorDetail(err, "Try again."));
+    } finally {
+      setAnswering(null);
     }
   }
 
@@ -217,8 +233,8 @@ export default function Thread() {
             {c?.other?.name ?? "Someone"} wants to message you. They won’t know you’ve seen this until you answer.
           </T>
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <Button label="Decline" variant="secondary" style={{ flex: 1 }} onPress={() => answer(false)} />
-            <Button label="Accept" style={{ flex: 1 }} onPress={() => answer(true)} />
+            <Button label="Decline" variant="secondary" style={{ flex: 1 }} busy={answering === "decline"} onPress={() => answer(false)} />
+            <Button label="Accept" style={{ flex: 1 }} busy={answering === "accept"} onPress={() => answer(true)} />
           </View>
         </View>
       ) : c?.blocked_by_me ? (
@@ -835,10 +851,13 @@ function MessageActions({
       if (globalThis.confirm?.("Delete this message for everyone?")) go();
       return;
     }
-    Alert.alert("Delete this message?", "It's removed for everyone in the chat.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: go },
-    ]);
+    // After the sheet has closed: an alert raised while it closes is dropped on iOS.
+    setTimeout(() => {
+      Alert.alert("Delete this message?", "It's removed for everyone in the chat.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: go },
+      ]);
+    }, 300);
   }
 
   return (
@@ -886,6 +905,18 @@ function MessageActions({
           variant="secondary"
           onPress={() => {
             onReply(m);
+            onClose();
+          }}
+        />
+      ) : null}
+      {m && m.body.trim() ? (
+        <Button
+          label="Copy text"
+          icon="copy"
+          variant="secondary"
+          onPress={() => {
+            void Clipboard.setStringAsync(m.body);
+            if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             onClose();
           }}
         />

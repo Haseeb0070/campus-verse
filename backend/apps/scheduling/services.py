@@ -191,6 +191,30 @@ def expand(meetings, start: date, end: date, tz) -> list[Occurrence]:
     return result
 
 
+def section_occurrences(user, section_id: int, start: date, days: int) -> list[Occurrence]:
+    """One subject's classes, for someone who may change them: an admin (any subject in the
+    college), a department coordinator (subjects in their department) or one of its teachers.
+    Lets an admin cancel or move a class they don't teach. Raises PermissionDenied otherwise."""
+    if days < 1 or not can_target(user, AudienceScope.SECTION, section_id):
+        raise PermissionDenied("You can't manage this subject's classes.")
+    tz = ZoneInfo(user.institution.timezone)
+    result = expand(
+        load_meetings(ClassMeeting.objects.filter(section_id=section_id)),
+        start,
+        start + timedelta(days=days - 1),
+        tz,
+    )
+    from .models import LateNotice
+
+    late = {(m, d): n for m, d, n in LateNotice.objects.filter(
+        meeting__section_id=section_id, date__gte=start, date__lt=start + timedelta(days=days)
+    ).values_list("meeting_id", "date", "minutes")}
+    for occ in result:
+        occ.can_manage = True
+        occ.late_minutes = late.get((occ.meeting_id, occ.date), 0)
+    return result
+
+
 def occurrences(user, start: date, days: int) -> list[Occurrence]:
     """Class occurrences for the user's own sections, flagged with whether they may change them."""
     if user.institution_id is None or days < 1:

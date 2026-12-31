@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { useDiscardGuard } from "@/lib/discard";
 import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChoiceField, DateTimeField, FormError, SwitchRow, TextArea } from "@/components/form";
@@ -69,6 +70,9 @@ function EventForm({ initial }: { initial?: CampusEvent }) {
   const [capacity, setCapacity] = useState(initial?.capacity ? String(initial.capacity) : "");
   const [targets, setTargets] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const release = useDiscardGuard(
+    title !== (initial?.title ?? "") || description !== (initial?.description ?? "") || location !== (initial?.location ?? ""),
+  );
 
   const groups = (audiences.data ?? []).reduce<Record<string, { key: string; label: string }[]>>((acc, a) => {
     (acc[a.group] ??= []).push(a);
@@ -115,6 +119,7 @@ function EventForm({ initial }: { initial?: CampusEvent }) {
       },
       {
         onSuccess: (event) => {
+          release();
           if (initial) router.back();
           else router.replace({ pathname: "/calendar/[id]", params: { id: String(event.id) } });
         },

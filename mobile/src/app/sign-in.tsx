@@ -33,6 +33,8 @@ export default function SignIn() {
   const [step, setStep] = useState<Step>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // A recovery code has letters, so the keyboard switches from digits to letters for it.
+  const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,6 +58,7 @@ export default function SignIn() {
   });
 
   async function submit() {
+    if (busy) return; // Go pressed twice: one request, not two
     setError(null);
     if (step === "password") {
       if (!email.trim() || !password) return setError("Enter your campus email and password.");
@@ -195,22 +198,40 @@ export default function SignIn() {
           {step === "code" && (
             <>
               <T variant="callout" style={{ color: paper.ink2 }}>
-                Enter the 6-digit code from your authenticator app, or one of your recovery codes.
+                {recovery
+                  ? "Enter one of your recovery codes. Each one works once."
+                  : "Enter the 6-digit code from your authenticator app."}
               </T>
               <View style={{ gap: 14 }}>
                 <Field
-                  label="Code"
+                  key={recovery ? "recovery" : "otp"}
+                  label={recovery ? "Recovery code" : "Code"}
                   value={code}
                   onChangeText={setCode}
-                  keyboardType="number-pad"
-                  autoComplete="one-time-code"
-                  textContentType="oneTimeCode"
+                  keyboardType={recovery ? "default" : "number-pad"}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete={recovery ? "off" : "one-time-code"}
+                  textContentType={recovery ? "none" : "oneTimeCode"}
                   autoFocus
                   returnKeyType="go"
                   onSubmitEditing={submit}
-                  style={{ letterSpacing: 4, fontFamily: font.semibold }}
+                  style={{ letterSpacing: recovery ? 1 : 4, fontFamily: font.semibold }}
                   {...watch("other")}
                 />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setRecovery((r) => !r);
+                    setCode("");
+                  }}
+                  hitSlop={8}
+                  style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}
+                >
+                  <T variant="calloutStrong" style={{ color: paper.accentInk }}>
+                    {recovery ? "Use my authenticator app instead" : "Lost your phone? Use a recovery code"}
+                  </T>
+                </Pressable>
               </View>
             </>
           )}

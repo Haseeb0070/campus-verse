@@ -1,12 +1,15 @@
 import { useLocalSearchParams } from "expo-router";
-import { Linking, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { categoryTone, whenText, whereText } from "@/components/events";
 import { Icon, type IconName } from "@/components/Icon";
 import { EventManage } from "@/components/event-manage";
+import { openLink } from "@/lib/files";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StackHeader } from "@/components/StackHeader";
 import { Button, Card, Failed, Skeleton, T } from "@/components/ui";
-import { errorDetail } from "@/lib/api";
+import { errorDetail, goneMessage } from "@/lib/api";
+import { confirm } from "@/lib/confirm";
 import { useEvent, useRegistration } from "@/lib/events";
 import { formatDateTime } from "@/lib/format";
 import { useMe } from "@/lib/queries";
@@ -30,9 +33,9 @@ export default function EventScreen() {
           <Skeleton height={110} />
         </View>
       ) : !e ? (
-        <Failed onRetry={() => query.refetch()} />
+        <Failed message={goneMessage(query.error, "event")} onRetry={() => query.refetch()} />
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
+        <ScrollView refreshControl={<PullToRefresh refetch={[query.refetch]} />} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
           {e.status === "cancelled" ? (
             <View accessibilityRole="alert" style={{ backgroundColor: p.dangerSoft, borderRadius: radius.md, padding: 14, gap: 2 }}>
               <T variant="bodyStrong" style={{ color: p.danger }}>
@@ -59,7 +62,7 @@ export default function EventScreen() {
             {whereText(e) ? <Fact icon={e.mode === "online" ? "online" : "location"} text={whereText(e)} /> : null}
             <Fact icon="user" text={`Organised by ${e.organizer}${e.audiences.length ? ` · for ${e.audiences.join(", ")}` : ""}`} />
             {e.mode !== "in_person" && e.online_url && e.status !== "cancelled" ? (
-              <Button label="Join online" icon="online" variant="field" onPress={() => Linking.openURL(e.online_url)} />
+              <Button label="Join online" icon="online" variant="field" onPress={() => openLink(e.online_url)} />
             ) : null}
           </View>
 
@@ -90,7 +93,15 @@ export default function EventScreen() {
                   label={e.my_status === "going" ? "Give up my place" : "Leave the waitlist"}
                   variant="secondary"
                   busy={registration.isPending}
-                  onPress={() => registration.mutate(false)}
+                  onPress={async () => {
+                    // A full event gives the place to the waitlist: there may be no getting it back.
+                    if (
+                      e.my_status === "going" &&
+                      !(await confirm({ title: "Give up your place?", message: "If the event is full, your place goes to the next person waiting.", ok: "Give it up", cancel: "Keep my place", destructive: true }))
+                    )
+                      return;
+                    registration.mutate(false);
+                  }}
                 />
               ) : e.registration_open ? (
                 <Button

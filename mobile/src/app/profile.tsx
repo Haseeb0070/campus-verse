@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "@/components/Icon";
 import { canRenameGuide, Corrections, GuideName } from "@/components/profile-extras";
 import { StackHeader } from "@/components/StackHeader";
-import { Avatar, Button, Card, Divider, Field, Press, Segmented, Skeleton, T, Toggle } from "@/components/ui";
+import { Avatar, Button, Card, Divider, Failed, Field, Press, Segmented, Skeleton, T, Toggle } from "@/components/ui";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { API_URL } from "@/lib/config";
@@ -40,7 +40,9 @@ export default function Profile() {
   return (
     <View style={{ flex: 1, backgroundColor: p.bg }}>
       <StackHeader title="You" />
-      {!m ? (
+      {!m && me.isError ? (
+        <Failed onRetry={() => me.refetch()} />
+      ) : !m ? (
         <View style={{ padding: 16 }}>
           <Skeleton height={140} />
         </View>
@@ -160,8 +162,9 @@ function Appearance({ me }: { me: Me }) {
     qc.setQueryData<Me>(["me"], (old) => (old ? { ...old, appearance } : old));
     try {
       await apiFetch("/api/me/appearance", { method: "PUT", body: JSON.stringify({ appearance }) });
-    } catch {
+    } catch (err) {
       qc.invalidateQueries({ queryKey: ["me"] });
+      Alert.alert("Couldn't change that", errorDetail(err, "Try again."));
     }
   }
   return (
@@ -185,8 +188,9 @@ function ReadReceipts({ me }: { me: Me }) {
     try {
       await apiFetch("/api/me/read-receipts", { method: "PUT", body: JSON.stringify({ read_receipts }) });
       qc.invalidateQueries({ queryKey: ["chat"] });
-    } catch {
+    } catch (err) {
       qc.invalidateQueries({ queryKey: ["me"] });
+      Alert.alert("Couldn't change that", errorDetail(err, "Try again."));
     }
   }
   return (
@@ -272,6 +276,7 @@ function Preferences() {
   }
 
   if (prefs.isPending) return <Skeleton height={200} />;
+  if (prefs.isError) return <Failed message="Couldn't load your notification settings." onRetry={() => prefs.refetch()} />;
   if (!prefs.data?.length) return null;
   return (
     <Card padded={false}>

@@ -60,7 +60,20 @@ export function place(o: Occurrence) {
  *  are plain raised cards, and a class that's over (or isn't happening) steps back: a flat
  *  outlined card on the page, softer text. It's never faded with opacity: Android draws a
  *  see-through card's shadow as a thick gray frame, which is what past classes used to look like. */
-export function ClassCard({ o, timeZone, now, attendanceOn }: { o: Occurrence; timeZone?: string; now: number; attendanceOn?: boolean }) {
+export function ClassCard({
+  o,
+  timeZone,
+  now,
+  attendanceOn,
+  section,
+}: {
+  o: Occurrence;
+  timeZone?: string;
+  now: number;
+  attendanceOn?: boolean;
+  /** Opened from a subject's page (an admin managing classes they don't teach). */
+  section?: number;
+}) {
   const p = useTheme();
   const called = isCancelled(o);
   const done = new Date(o.ends_at).getTime() < now;
@@ -75,7 +88,11 @@ export function ClassCard({ o, timeZone, now, attendanceOn }: { o: Occurrence; t
   const canChange = (o.can_manage || !!o.rep_role) && !done;
   const start = formatTime(o.starts_at, timeZone);
   const end = formatTime(o.ends_at, timeZone);
-  const manage = () => router.push({ pathname: "/class", params: { meeting: String(o.meeting_id), date: o.date } });
+  const manage = () =>
+    router.push({
+      pathname: "/class",
+      params: { meeting: String(o.meeting_id), date: o.date, ...(section ? { section: String(section) } : {}) },
+    });
 
   return (
     <View
@@ -200,7 +217,7 @@ export function ClassCard({ o, timeZone, now, attendanceOn }: { o: Occurrence; t
                 label={o.can_manage ? (attend ? "Manage" : "Manage class") : "Cancel or shift"}
                 icon="pencil"
                 variant="secondary"
-                style={{ minHeight: 40, flex: attend ? 0 : 1 }}
+                style={attend ? { minHeight: 44 } : { minHeight: 44, flex: 1 }}
                 onPress={manage}
               />
             ) : null}

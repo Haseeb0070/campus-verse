@@ -80,7 +80,10 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         // With classes: Today, Timetable, Chat, Work, More (Notices sits in More). Without (an
         // admin who doesn't teach): Today, Chat, Notices, Manage, More.
         if (hasClasses ? tab.name === "notices" : tab.name === "timetable" || tab.name === "work") return null;
-        const focused = state.index === index;
+        // A hidden tab that's open (Notices, reached from More) lights up More, so you can see
+        // where you are and tap More to go back.
+        const hiddenOpen = hasClasses && state.routes[state.index]?.name === "notices";
+        const focused = state.index === index || (hiddenOpen && tab.name === "more");
         const badge = tab.name === "chat" && unread > 0 ? unread : tab.name === "more" ? moreBadge : 0;
         return (
           <Fragment key={route.key}>
@@ -110,7 +113,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
             accessibilityLabel={badge ? `${tab.label}, ${badge} unread` : tab.label}
             onPress={() => {
               tourTapped(`tab:${tab.name}`);
-              if (focused) return;
+              if (state.index === index) return; // More still opens when it is only lit up for Notices
               if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
               navigateToTab(route.key);
             }}

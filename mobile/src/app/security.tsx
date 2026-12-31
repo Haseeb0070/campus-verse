@@ -19,6 +19,8 @@ import {
   useAskCorrection,
   useCorrections,
 } from "@/lib/account";
+import * as Clipboard from "expo-clipboard";
+import { confirm } from "@/lib/confirm";
 import { relativeTime } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 import { font, radius, useTheme } from "@/theme";
@@ -109,6 +111,7 @@ function TwoStepCard({ askPassword }: { askPassword: () => Promise<boolean> }) {
   // The code as typed now: a retry after the password check must not reuse an expired one.
   const codeNow = useRef("");
   const [codes, setCodes] = useState<string[] | null>(null);
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const on = !!me?.two_step;
@@ -148,6 +151,15 @@ function TwoStepCard({ askPassword }: { askPassword: () => Promise<boolean> }) {
             </T>
           ))}
         </View>
+        <Button
+          label={copied ? "Copied" : "Copy all codes"}
+          icon={copied ? "check" : "copy"}
+          variant="secondary"
+          onPress={() => {
+            void Clipboard.setStringAsync(codes.join("\n"));
+            setCopied(true);
+          }}
+        />
         <Button label="I've saved them" onPress={() => setCodes(null)} />
       </Card>
     );
@@ -219,7 +231,22 @@ function TwoStepCard({ askPassword }: { askPassword: () => Promise<boolean> }) {
       {on ? (
         <View style={{ flexDirection: "row", gap: 10 }}>
           <Button label="New recovery codes" variant="secondary" style={{ flex: 1 }} busy={busy} onPress={() => run(async () => setCodes(await recoveryCodes(true)))} />
-          <Button label="Turn off" variant="danger" style={{ flex: 1 }} onPress={() => run(async () => { await turnOffTotp(); await refresh(); })} />
+          <Button
+            label="Turn off"
+            variant="danger"
+            style={{ flex: 1 }}
+            busy={busy}
+            onPress={async () => {
+              const ok = await confirm({
+                title: "Turn off two-step sign-in?",
+                message: "Signing in will only need your password, which makes your account easier to break into.",
+                ok: "Turn off",
+                cancel: "Keep it on",
+                destructive: true,
+              });
+              if (ok) run(async () => { await turnOffTotp(); await refresh(); });
+            }}
+          />
         </View>
       ) : (
         <Button
