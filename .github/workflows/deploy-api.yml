@@ -31,7 +31,9 @@ jobs:
       - name: Update the server
         env:
           DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+        shell: bash
         run: |
+          set -o pipefail
           if [ -z "$DEPLOY_KEY" ]; then
             echo "::error::Add the VPS_DEPLOY_KEY secret first (Settings > Secrets and variables > Actions)."
             exit 1
@@ -41,7 +43,9 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           # The server's own host key, so the Action can't be tricked into talking to another machine.
           echo "187.7.29.214 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKHPqTL1SUfd8MGXSJIibGO+O+Yo+r20DJvbXcpdvy7m" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes root@187.7.29.214
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes root@187.7.29.214 | tee deploy.log
+          # What was deployed, shown on the run's page.
+          { echo "### Server update"; echo '```'; grep -vE '^\s+Apply|^Running migrations|^  No migrations' deploy.log | tail -25; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the API from outside
         run: |
