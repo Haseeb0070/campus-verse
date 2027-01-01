@@ -102,6 +102,41 @@ def notify(
     return len(new_ids)
 
 
+def renotify(
+    recipient_id: int, *, dedupe_key: str, title: str, body: str, link: str, kind: str
+) -> bool:
+    """Bring an existing notification back up with new words and tell the person again, live
+    and on their phone, without a second email. For a chat that keeps getting messages: one row
+    in the list shows the latest, while every message still pops up. False if there was none."""
+    from apps.identity.models import User
+
+    row = Notification.objects.filter(recipient_id=recipient_id, dedupe_key=dedupe_key).first()
+    if row is None:
+        return False
+    if not User.objects.filter(pk=recipient_id, is_active=True,
+                               institution__is_active=True).exists():
+        return True
+    Notification.objects.filter(pk=row.pk).update(
+        title=title[:200], body=body[:300], read_at=None, created_at=timezone.now(),
+    )
+    if not row.in_app:  # they turned these off: the row is only the record
+        return True
+    payload = {"type": "notification.created", "kind": kind, "title": title, "body": body,
+               "link": link}
+
+    def deliver():
+        try:
+            realtime.broadcast([realtime.user_channel(recipient_id)], payload)
+        except Exception:  # noqa: BLE001 - stored already; clients catch up on next load
+            logger.warning("Live delivery of %s failed", dedupe_key, exc_info=True)
+        from .tasks import push_in_background
+
+        push_in_background([recipient_id], title=title, body=body, link=link, kind=kind)
+
+    transaction.on_commit(deliver)
+    return True
+
+
 def _local(dt, institution) -> str:
     return f"{dt.astimezone(ZoneInfo(institution.timezone)):%a %d %b, %H:%M}"
 

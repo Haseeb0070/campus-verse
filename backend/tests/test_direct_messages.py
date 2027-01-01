@@ -58,12 +58,27 @@ def test_each_pair_has_one_private_chat(campus):
     assert "direct" in kinds and "section" in kinds
 
 
-def test_one_notification_per_unread_run_and_mute(campus):
+def test_every_message_pops_up_but_the_list_keeps_one_row_per_unread_run(
+    campus, monkeypatch, django_capture_on_commit_callbacks
+):
+    pushed = []
+    monkeypatch.setattr(
+        "apps.notifications.tasks.push_in_background",
+        lambda ids, **kw: pushed.append((ids, kw["title"], kw["body"])),
+    )
     conv = services.start_direct(campus.ayesha, campus.teacher)
     services.start_direct(campus.teacher, campus.ayesha)  # reaching back accepts the request
-    first = send(campus.ayesha, conv, "Can I submit late?")
-    send(campus.ayesha, conv, "I was ill on Monday.")
-    assert dms(campus.teacher) == ["Message from ayesha@test.edu"]  # not two
+    with django_capture_on_commit_callbacks(execute=True):
+        first = send(campus.ayesha, conv, "Can I submit late?")
+    with django_capture_on_commit_callbacks(execute=True):
+        send(campus.ayesha, conv, "I was ill on Monday.")
+    # Both messages reached the teacher's phone...
+    assert [p[2] for p in pushed if p[0] == [campus.teacher.pk]] == [
+        "Can I submit late?", "I was ill on Monday.",
+    ]
+    # ...while their list has one row for the chat, showing the latest.
+    assert dms(campus.teacher) == ["2 new messages from ayesha@test.edu"]
+    assert Notification.objects.get(recipient=campus.teacher).body == "I was ill on Monday."
     services.mark_read(campus.teacher, conv, first.pk + 1)
     send(campus.ayesha, conv, "Thanks!")
     assert len(dms(campus.teacher)) == 2

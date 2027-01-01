@@ -578,26 +578,40 @@ def set_muted(user, conversation: Conversation, muted: bool) -> None:
 
 
 def _notify_direct(sender, conversation: Conversation, message: Message) -> None:
-    """One notification per unread run: the first new message since the person last read the
-    chat notifies them; the rest wait until they've caught up. Muted chats never notify."""
+    """Every new message pops up on the person's phone and in the app, but their notification
+    list keeps one row per unread run of a chat, showing the latest message ("3 new messages
+    from Ali"). Only the first message of a run can email. Muted chats never notify."""
     from apps.notifications.models import Notification
-    from apps.notifications.services import notify
+    from apps.notifications.services import notify, renotify
 
+    preview = message.body or f"Sent {message.attachments.count()} file(s)"
+    preview = preview if len(preview) <= 140 else preview[:139] + "…"
+    name = sender.get_full_name() or sender.email
+    request = conversation.request_status == Conversation.Request.PENDING
+    link = f"/chat/{conversation.pk}"
+    kind = Notification.Kind.DIRECT_MESSAGE
     for member in conversation.members.exclude(user=sender).filter(muted=False):
-        preview = message.body or f"Sent {message.attachments.count()} file(s)"
-        name = sender.get_full_name() or sender.email
-        notify(
-            [member.user_id], kind=Notification.Kind.DIRECT_MESSAGE,
-            institution_id=conversation.institution_id,
-            title=(
-                f"Message request from {name}"
-                if conversation.request_status == Conversation.Request.PENDING
-                else f"Message from {name}"
-            ),
-            body=preview if len(preview) <= 140 else preview[:139] + "…",
-            link=f"/chat/{conversation.pk}", actor_id=sender.pk,
-            dedupe_key=f"dm:{conversation.pk}:{member.last_read_message_id}",
+        key = f"dm:{conversation.pk}:{member.last_read_message_id}"
+        created = notify(
+            [member.user_id], kind=kind, institution_id=conversation.institution_id,
+            title=f"Message request from {name}" if request else f"Message from {name}",
+            body=preview, link=link, actor_id=sender.pk, dedupe_key=key,
         )
+        if created:
+            continue
+        unread = (
+            Message.objects.filter(conversation=conversation,
+                                   pk__gt=member.last_read_message_id or 0,
+                                   deleted_at__isnull=True)
+            .exclude(sender_id=member.user_id)
+            .count()
+        )
+        title = (
+            f"Message request from {name}" if request
+            else f"{unread} new messages from {name}" if unread > 1
+            else f"Message from {name}"
+        )
+        renotify(member.user_id, dedupe_key=key, title=title, body=preview, link=link, kind=kind)
 
 
 def downloadable_attachment(user, file_id: int):
