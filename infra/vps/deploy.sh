@@ -10,6 +10,7 @@ set -euo pipefail
 APP=/srv/campusverse/app
 BACKEND=$APP/backend
 HEALTH=http://127.0.0.1:8010/api/health
+HOST=campusverse.187-7-29-214.sslip.io
 as_app() { sudo -u campusverse -H bash -lc "cd '$BACKEND' && $1"; }
 
 # One update at a time, even if two pushes land together.
@@ -39,7 +40,9 @@ update_to() {
 
 healthy() {
   for _ in $(seq 1 20); do
-    if [ "$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH")" = "200" ]; then return 0; fi
+    # Asked the way nginx asks (HTTPS, the site's name), or Django answers with a redirect.
+    code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-Proto: https" -H "Host: $HOST" "$HEALTH")
+    if [ "$code" = "200" ]; then return 0; fi
     sleep 3
   done
   return 1
