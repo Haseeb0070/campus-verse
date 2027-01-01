@@ -590,12 +590,13 @@ def _notify_direct(sender, conversation: Conversation, message: Message) -> None
     request = conversation.request_status == Conversation.Request.PENDING
     link = f"/chat/{conversation.pk}"
     kind = Notification.Kind.DIRECT_MESSAGE
+    thread = f"chat-{conversation.pk}"  # the phone stacks a chat's messages into one group
     for member in conversation.members.exclude(user=sender).filter(muted=False):
         key = f"dm:{conversation.pk}:{member.last_read_message_id}"
         created = notify(
             [member.user_id], kind=kind, institution_id=conversation.institution_id,
             title=f"Message request from {name}" if request else f"Message from {name}",
-            body=preview, link=link, actor_id=sender.pk, dedupe_key=key,
+            body=preview, link=link, actor_id=sender.pk, dedupe_key=key, thread=thread,
         )
         if created:
             continue
@@ -611,7 +612,8 @@ def _notify_direct(sender, conversation: Conversation, message: Message) -> None
             else f"{unread} new messages from {name}" if unread > 1
             else f"Message from {name}"
         )
-        renotify(member.user_id, dedupe_key=key, title=title, body=preview, link=link, kind=kind)
+        renotify(member.user_id, dedupe_key=key, title=title, body=preview, link=link, kind=kind,
+                 thread=thread)
 
 
 def downloadable_attachment(user, file_id: int):

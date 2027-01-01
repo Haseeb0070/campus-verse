@@ -73,19 +73,23 @@ def _in_background(dedupe_key: str, user_ids: list[int]) -> None:
 
 
 @shared_task(acks_late=True)
-def send_push(user_ids: list[int], title: str, body: str, link: str, kind: str) -> int:
+def send_push(
+    user_ids: list[int], title: str, body: str, link: str, kind: str, thread: str = ""
+) -> int:
     from .push import send
 
-    return send(user_ids, title=title, body=body, link=link, kind=kind)
+    return send(user_ids, title=title, body=body, link=link, kind=kind, thread=thread)
 
 
-def push_in_background(user_ids: list[int], *, title: str, body: str, link: str, kind: str) -> None:
+def push_in_background(
+    user_ids: list[int], *, title: str, body: str, link: str, kind: str, thread: str = ""
+) -> None:
     """Phone pushes off the request: a Celery task where there's a worker, else a thread, the
     same way emails go."""
     from django.conf import settings
 
     if not settings.CAMPUSVERSE_EMAIL_IN_BACKGROUND:
-        send_push.delay(user_ids, title, body, link, kind)
+        send_push.delay(user_ids, title, body, link, kind, thread)
         return
     import threading
 
@@ -95,7 +99,7 @@ def push_in_background(user_ids: list[int], *, title: str, body: str, link: str,
         from .push import send
 
         try:
-            send(user_ids, title=title, body=body, link=link, kind=kind)
+            send(user_ids, title=title, body=body, link=link, kind=kind, thread=thread)
         except Exception:  # noqa: BLE001 - best effort; the notification is in the app already
             import logging
 

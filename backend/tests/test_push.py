@@ -100,6 +100,19 @@ def test_notify_pushes_to_the_recipients_phones(campus):
     assert [m["to"] for m in sent] == [TOKEN]  # only the recipient's phone
     assert sent[0]["title"] == "Room change"
     assert sent[0]["data"] == {"link": "/timetable", "kind": Notification.Kind.NOTICE}
+    assert "threadId" not in sent[0]  # only chats stack
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_chats_pushes_carry_one_thread_so_the_phone_stacks_them(campus):
+    PushDevice.objects.create(user=campus.ayesha, token=TOKEN)
+    with mock.patch("apps.notifications.push._post", return_value=tickets("ok")) as post:
+        notify(
+            [campus.ayesha.pk], kind=Notification.Kind.DIRECT_MESSAGE,
+            institution_id=campus.inst.pk, title="Message from Ali", body="hi",
+            link="/chat/7", dedupe_key="push-test-thread", thread="chat-7",
+        )
+    assert post.call_args.args[0][0]["threadId"] == "chat-7"
 
 
 @pytest.mark.django_db(transaction=True)

@@ -64,7 +64,7 @@ def test_every_message_pops_up_but_the_list_keeps_one_row_per_unread_run(
     pushed = []
     monkeypatch.setattr(
         "apps.notifications.tasks.push_in_background",
-        lambda ids, **kw: pushed.append((ids, kw["title"], kw["body"])),
+        lambda ids, **kw: pushed.append((ids, kw["title"], kw["body"], kw.get("thread"))),
     )
     conv = services.start_direct(campus.ayesha, campus.teacher)
     services.start_direct(campus.teacher, campus.ayesha)  # reaching back accepts the request
@@ -76,6 +76,8 @@ def test_every_message_pops_up_but_the_list_keeps_one_row_per_unread_run(
     assert [p[2] for p in pushed if p[0] == [campus.teacher.pk]] == [
         "Can I submit late?", "I was ill on Monday.",
     ]
+    # ...stacked on the phone under one group for this chat...
+    assert {p[3] for p in pushed if p[0] == [campus.teacher.pk]} == {f"chat-{conv.pk}"}
     # ...while their list has one row for the chat, showing the latest.
     assert dms(campus.teacher) == ["2 new messages from ayesha@test.edu"]
     assert Notification.objects.get(recipient=campus.teacher).body == "I was ill on Monday."

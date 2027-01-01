@@ -25,6 +25,7 @@ def notify(
     link: str = "",
     actor_id: int | None = None,
     group: str | None = None,
+    thread: str = "",
 ) -> int:
     """Record one notification per recipient (never for the actor), then deliver it the ways
     each person chose: live in the app, by email, or both. Safe to run again for the same event:
@@ -96,14 +97,15 @@ def notify(
             # And to their phones, for when the app is closed.
             from .tasks import push_in_background
 
-            push_in_background(new, title=title, body=body, link=link, kind=kind)
+            push_in_background(new, title=title, body=body, link=link, kind=kind, thread=thread)
 
         transaction.on_commit(push)
     return len(new_ids)
 
 
 def renotify(
-    recipient_id: int, *, dedupe_key: str, title: str, body: str, link: str, kind: str
+    recipient_id: int, *, dedupe_key: str, title: str, body: str, link: str, kind: str,
+    thread: str = "",
 ) -> bool:
     """Bring an existing notification back up with new words and tell the person again, live
     and on their phone, without a second email. For a chat that keeps getting messages: one row
@@ -131,7 +133,9 @@ def renotify(
             logger.warning("Live delivery of %s failed", dedupe_key, exc_info=True)
         from .tasks import push_in_background
 
-        push_in_background([recipient_id], title=title, body=body, link=link, kind=kind)
+        push_in_background(
+            [recipient_id], title=title, body=body, link=link, kind=kind, thread=thread
+        )
 
     transaction.on_commit(deliver)
     return True

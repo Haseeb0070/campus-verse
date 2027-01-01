@@ -39,8 +39,11 @@ def _post(messages: list[dict], headers: dict):
     return httpx.post(EXPO_PUSH_URL, json=messages, headers=headers, timeout=10)
 
 
-def send(user_ids: list[int], *, title: str, body: str, link: str, kind: str) -> int:
-    """Push one notification to every phone of these people. Returns how many were accepted."""
+def send(
+    user_ids: list[int], *, title: str, body: str, link: str, kind: str, thread: str = ""
+) -> int:
+    """Push one notification to every phone of these people. Returns how many were accepted.
+    `thread` stacks pushes that share it into one group on the phone (one per chat)."""
     if not getattr(settings, "CAMPUSVERSE_PUSH_ENABLED", True):
         return 0
     # Never push to a deactivated account (their phone may still hold a registered token).
@@ -66,6 +69,7 @@ def send(user_ids: list[int], *, title: str, body: str, link: str, kind: str) ->
                 "title": title[:200],
                 "body": body[:300],
                 "data": {"link": link, "kind": kind},
+                **({"threadId": thread} if thread else {}),
                 # A phone with sound turned off gets it silently (Android: the app's quiet channel).
                 **(
                     {"sound": "default", "channelId": "default"}
