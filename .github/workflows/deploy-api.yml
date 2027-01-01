@@ -1,0 +1,50 @@
+# Updates the API on the VPS whenever server code lands on main. It logs in with a key that can
+# only run /usr/local/bin/campusverse-deploy (pull, migrate, restart, and roll back if the API
+# doesn't come back healthy), so the key stored in GitHub can't be used for anything else.
+#
+# Needs one repository secret: VPS_DEPLOY_KEY, the private half of /root/.ssh/campusverse_deploy
+# on the server (made by infra/vps/install-deploy.sh). The website deploys itself on Vercel, and
+# the phone app needs a new APK, so neither is handled here.
+name: Deploy the API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "infra/vps/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push waits for the running update instead of cutting it off half-way.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Update the server
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::Add the VPS_DEPLOY_KEY secret first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The server's own host key, so the Action can't be tricked into talking to another machine.
+          echo "187.7.29.214 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKHPqTL1SUfd8MGXSJIibGO+O+Yo+r20DJvbXcpdvy7m" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes root@187.7.29.214
+
+      - name: Check the API from outside
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://campusverse.187-7-29-214.sslip.io/api/health)
+          echo "Health check: HTTP $code"
+          test "$code" = "200"
