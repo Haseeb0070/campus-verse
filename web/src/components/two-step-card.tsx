@@ -78,6 +78,8 @@ export function TwoStepCard({ on }: { on: boolean }) {
   // A sensitive step waiting for the password to be confirmed.
   const [waiting, setWaiting] = useState<(() => Promise<void>) | null>(null);
   const [password, setPassword] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [confirmNewCodes, setConfirmNewCodes] = useState(false);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -93,7 +95,17 @@ export function TwoStepCard({ on }: { on: boolean }) {
   }
 
   async function confirm() {
-    const problem = await confirmPassword(password);
+    if (confirming) return;
+    setConfirming(true);
+    setError(null);
+    let problem: string | null | undefined;
+    try {
+      problem = await confirmPassword(password);
+    } catch {
+      problem = "Couldn't check your password. Try again.";
+    } finally {
+      setConfirming(false);
+    }
     if (problem) return setError(problem);
     const action = waiting;
     setWaiting(null);
@@ -178,7 +190,9 @@ export function TwoStepCard({ on }: { on: boolean }) {
             <button type="button" className={secondary} onClick={() => { setWaiting(null); setPassword(""); setError(null); }}>
               Cancel
             </button>
-            <button type="submit" className={primary} disabled={!password}>Confirm</button>
+            <button type="submit" className={primary} disabled={!password || confirming}>
+              {confirming ? "Checking…" : "Confirm"}
+            </button>
           </div>
         </form>
       )}
@@ -212,12 +226,26 @@ export function TwoStepCard({ on }: { on: boolean }) {
 
       {mode === "codes" && !waiting && (
         <>
-          <RecoveryCodes codes={codes} onDone={async () => { setMode("idle"); setCodes([]); await refreshMe(); }} />
-          {on && (
-            <button className="self-start text-footnote font-semibold text-accent-ink" disabled={busy}
-              onClick={() => showCodes(true)}>
+          <RecoveryCodes codes={codes} onDone={async () => { setMode("idle"); setCodes([]); setConfirmNewCodes(false); await refreshMe(); }} />
+          {on && !confirmNewCodes && (
+            <button className="self-start text-footnote font-semibold text-accent-ink inline-flex items-center max-sm:min-h-11" disabled={busy}
+              onClick={() => setConfirmNewCodes(true)}>
               Make new codes (the old ones stop working)
             </button>
+          )}
+          {on && confirmNewCodes && (
+            <div className="flex flex-col gap-3 rounded-row bg-fill p-4">
+              <p className="text-body">
+                Make new recovery codes? The codes you have now stop working straight away.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button className={secondary} disabled={busy} onClick={() => setConfirmNewCodes(false)}>Keep these</button>
+                <button className="press h-11 rounded-full bg-danger px-5 text-body font-semibold text-white disabled:opacity-60"
+                  disabled={busy} onClick={async () => { await showCodes(true); setConfirmNewCodes(false); }}>
+                  {busy ? "Making…" : "Make new codes"}
+                </button>
+              </div>
+            </div>
           )}
         </>
       )}

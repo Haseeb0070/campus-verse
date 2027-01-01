@@ -448,11 +448,16 @@ function SourcesCard({ tz, onRun }: { tz?: string; onRun: (runId: number) => voi
   }
 
   async function toggle(s: SyncSource) {
-    await apiFetch(`/api/manage/sync-sources/${s.id}`, {
-      method: "PUT",
-      body: JSON.stringify({ name: s.name, kind: s.kind, url: s.url, schedule: s.schedule, auto_apply: s.auto_apply,
-        purpose: s.purpose, is_active: !s.is_active, auth_header: null }),
-    }).catch(() => {});
+    setMessage(null);
+    try {
+      await apiFetch(`/api/manage/sync-sources/${s.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ name: s.name, kind: s.kind, url: s.url, schedule: s.schedule, auto_apply: s.auto_apply,
+          purpose: s.purpose, is_active: !s.is_active, auth_header: null }),
+      });
+    } catch (err) {
+      setMessage({ ok: false, text: errorDetail(err, `Couldn't ${s.is_active ? "pause" : "turn on"} ${s.name}.`) });
+    }
     await queryClient.invalidateQueries({ queryKey: ["manage", "sync-sources"] });
   }
 

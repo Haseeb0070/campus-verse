@@ -4,10 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Pushpin, noteTilt } from "@/components/pushpin";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, errorDetail } from "@/lib/api";
+import { ErrorState } from "@/components/error-state";
 import { PaperclipIcon } from "@/components/icons";
 import { fileSize, formatDateTime, relativeTime } from "@/lib/format";
-import { useAudiences, useMyNotices, useNotices } from "@/lib/queries";
+import { useAudiences, useMe, useMyNotices, useNotices } from "@/lib/queries";
 import type { MyNotice, Notice } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { Loading } from "@/components/skeleton";
@@ -65,9 +66,7 @@ export default function NoticesPage() {
       )}
 
       {notices.isError && (
-        <p role="alert" className="glass rounded-card p-6 text-body">
-          Couldn&apos;t load notices. Check your connection and try again.
-        </p>
+        <ErrorState error={notices.error} onRetry={() => notices.refetch()} what="notices" />
       )}
 
       <section
@@ -186,6 +185,8 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmPublish, setConfirmPublish] = useState(false);
+  const tz = useMe().data?.institution?.timezone;
 
   async function act(path: "publish" | "archive" | "unschedule") {
     setBusy(true);
@@ -193,14 +194,18 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
     try {
       await apiFetch(`/api/notices/${n.id}/${path}`, { method: "POST" });
       await queryClient.invalidateQueries({ queryKey: ["notices"] });
-    } catch {
+    } catch (err) {
       setError(
-        { publish: "Couldn't publish.", archive: "Couldn't archive.", unschedule: "Couldn't cancel." }[path] +
-          " Try again.",
+        errorDetail(
+          err,
+          { publish: "Couldn't publish.", archive: "Couldn't archive.", unschedule: "Couldn't cancel." }[path] +
+            " Try again.",
+        ),
       );
     } finally {
       setBusy(false);
       setConfirmArchive(false);
+      setConfirmPublish(false);
     }
   }
 
@@ -215,11 +220,11 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
           : { text: "Published", cls: "bg-success/15 text-ink" };
   const when =
     n.status === "scheduled" && n.publish_at
-      ? ` · goes out ${formatDateTime(n.publish_at)}`
+      ? ` · goes out ${formatDateTime(n.publish_at, tz)}`
       : n.published_at
         ? ` · ${relativeTime(n.published_at)}`
         : ` · edited ${relativeTime(n.updated_at)}`;
-  const until = n.expires_at && !n.expired ? ` · until ${formatDateTime(n.expires_at)}` : "";
+  const until = n.expires_at && !n.expired ? ` · until ${formatDateTime(n.expires_at, tz)}` : "";
   return (
     <li className="flex flex-wrap items-center gap-3 rounded-row p-2.5 hover:bg-fill">
       <span className={`rounded-full px-2 py-0.5 text-caption font-semibold ${chip.cls}`}>{chip.text}</span>
@@ -230,9 +235,9 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
           {when}
           {until}
         </span>
-        {error && <span className="block text-footnote text-danger-ink">{error}</span>}
+        {error && <span role="alert" className="block text-footnote text-danger-ink">{error}</span>}
       </span>
-      <span className="flex items-center gap-2 text-footnote font-semibold">
+      <span className="flex flex-wrap items-center justify-end gap-2 text-footnote font-semibold">
         {n.status !== "archived" && (
           <Link href={`/notices/${n.id}/edit`} className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
             Edit
@@ -245,24 +250,47 @@ function MyNoticeRow({ notice: n }: { notice: MyNotice }) {
           </button>
         )}
         {(n.status === "draft" || n.status === "scheduled") && n.targets.length > 0 && (
-          <button
-            onClick={() => act("publish")}
-            disabled={busy}
-            className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11"
-          >
-            {n.status === "scheduled" ? "Publish now" : "Publish"}
-          </button>
+          confirmPublish ? (
+            <>
+              <span className="text-ink-2">
+                Send to {n.reach} {n.reach === 1 ? "person" : "people"} now?
+              </span>
+              <button
+                onClick={() => act("publish")}
+                disabled={busy}
+                className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11"
+              >
+                {busy ? "Sending…" : "Send now"}
+              </button>
+              <button onClick={() => setConfirmPublish(false)} disabled={busy}
+                className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => { setConfirmPublish(true); setConfirmArchive(false); }}
+              disabled={busy}
+              className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11"
+            >
+              {n.status === "scheduled" ? "Publish now" : "Publish"}
+            </button>
+          )
         )}
         {confirmArchive ? (
           <>
             <span className="text-ink-2">Remove from feeds?</span>
-            <button onClick={() => act("archive")} disabled={busy} className="text-danger-ink">
+            <button onClick={() => act("archive")} disabled={busy}
+              className="rounded-full px-2 py-1.5 text-danger-ink hover:bg-fill-strong disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11">
               Archive
             </button>
-            <button onClick={() => setConfirmArchive(false)}>Cancel</button>
+            <button onClick={() => setConfirmArchive(false)}
+              className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+              Cancel
+            </button>
           </>
         ) : (
-          <button onClick={() => setConfirmArchive(true)} className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+          <button onClick={() => { setConfirmArchive(true); setConfirmPublish(false); }} className="rounded-full px-2 py-1.5 text-ink-2 hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
             Archive
           </button>
         )}

@@ -3,9 +3,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DateTimeField } from "@/components/date-picker";
 import { ChevronLeftIcon, PaperclipIcon } from "@/components/icons";
+import { LeaveGuard } from "@/components/leave-guard";
 import { PageTitle } from "@/components/page-title";
 import { Select } from "@/components/select";
 import { Switch } from "@/components/switch";
@@ -54,13 +55,23 @@ export function AssignmentForm({ existing }: { existing?: Assignment }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"draft" | "publish" | null>(null);
+  // Asks before leaving with unsaved changes; quiet again once a save has gone through.
+  const snapshot = () =>
+    JSON.stringify([sectionId, title, instructions, opens, due, type, points, attempts, allowLate, lateUntil, kept.length, files.length]);
+  const [start] = useState(snapshot);
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && snapshot() !== start;
+  // If a save fails part-way, the assignment already made and the files already sent are
+  // remembered, so Save again finishes that one instead of making a duplicate.
+  const createdId = useRef<number | null>(null);
+  const uploaded = useRef(new Set<File>());
 
   const section = sectionId || (sections.data?.length === 1 ? String(sections.data[0].id) : "");
   const isDraft = !existing || existing.status === "draft";
 
   async function save(publish: boolean) {
     const e: Record<string, string> = {};
-    if (!section) e.section = "Choose a section.";
+    if (!section) e.section = "Choose a subject.";
     if (!title.trim()) e.title = "Give the assignment a title.";
     if (!due) e.due = "Set a due date.";
     else if (new Date(due) <= new Date(opens)) e.due = "The due date has to be after it opens.";
@@ -85,6 +96,7 @@ export function AssignmentForm({ existing }: { existing?: Assignment }) {
     };
 
     setBusy(publish ? "publish" : "draft");
+    setSaved(true);
     try {
       let id: number;
       if (existing) {
@@ -97,22 +109,34 @@ export function AssignmentForm({ existing }: { existing?: Assignment }) {
           await apiFetch(`/api/assignments/${id}/publish`, { method: "POST" });
         }
       } else {
-        const created = await apiFetch<Assignment>("/api/assignments", {
-          method: "POST",
-          body: JSON.stringify({ section_id: Number(section), ...details, publish }),
-        });
-        id = created.id;
+        // Made as a draft first, so students aren't told about it until its files are on.
+        if (createdId.current) {
+          await apiFetch(`/api/assignments/${createdId.current}`, { method: "PATCH", body: JSON.stringify(details) });
+        } else {
+          const created = await apiFetch<Assignment>("/api/assignments", {
+            method: "POST",
+            body: JSON.stringify({ section_id: Number(section), ...details, publish: false }),
+          });
+          createdId.current = created.id;
+        }
+        id = createdId.current;
       }
       for (const file of files) {
+        if (uploaded.current.has(file)) continue;
         const form = new FormData();
         form.append("file", file);
         await apiFetch(`/api/assignments/${id}/attachments`, { method: "POST", body: form });
+        uploaded.current.add(file);
+      }
+      if (publish && !existing) {
+        await apiFetch(`/api/assignments/${id}/publish`, { method: "POST" });
       }
       await queryClient.invalidateQueries({ queryKey: ["assignments"] });
       router.push(`/assignments/${id}`);
     } catch (err) {
       setFormError(errorDetail(err, "Couldn't save the assignment. Try again."));
       setBusy(null);
+      setSaved(false);
     }
   }
 
@@ -125,6 +149,7 @@ export function AssignmentForm({ existing }: { existing?: Assignment }) {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
+      <LeaveGuard when={dirty} what={existing ? "your changes to this assignment" : "this assignment"} />
       <header>
         <Link href={back} className="inline-flex items-center gap-1 text-footnote font-semibold text-accent-ink">
           <ChevronLeftIcon className="size-4" /> {existing ? existing.title : "Assignments"}

@@ -41,7 +41,7 @@ export function useMyLeave() {
 export function MyLeavePanel({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
   const queryClient = useQueryClient();
   const query = useMyLeave();
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const today = todayIso();
   const leave = query.data?.leave ?? [];
 
@@ -55,9 +55,9 @@ export function MyLeavePanel({ adding, onAdding }: { adding: boolean; onAdding: 
         queryClient.invalidateQueries({ queryKey: ["timetable"] }),
         queryClient.invalidateQueries({ queryKey: ["notices"] }),
       ]);
-      setMessage(`Your classes are back on ${span(l)}. The notice about your leave was withdrawn.`);
+      setMessage({ ok: true, text: `Your classes are back on ${span(l)}. The notice about your leave was withdrawn.` });
     } catch (err) {
-      setMessage(errorDetail(err, "Couldn't remove that leave."));
+      setMessage({ ok: false, text: errorDetail(err, "Couldn't remove that leave.") });
     }
   }
 
@@ -71,12 +71,15 @@ export function MyLeavePanel({ adding, onAdding }: { adding: boolean; onAdding: 
             : "Days you're away: your classes those days are cancelled and your students told."}
         </p>
       </div>
-      {message && <p role="status" className="px-1 text-footnote text-success-ink">{message}</p>}
+      {message && (
+        <p role={message.ok ? "status" : "alert"}
+          className={`px-1 text-footnote ${message.ok ? "text-success-ink" : "text-danger-ink"}`}>{message.text}</p>
+      )}
       {adding && (
         <AddLeave
           onDone={(text) => {
             onAdding(false);
-            if (text) setMessage(text);
+            if (text) setMessage({ ok: true, text });
           }}
         />
       )}
@@ -103,12 +106,12 @@ function LeaveRow({ leave: l, past, onRemove }: { leave: Leave; past: boolean; o
       {past ? null : confirm ? (
         <span className="flex items-center gap-2">
           <span className="text-footnote text-ink-2">Classes back on?</span>
-          <button onClick={onRemove} className="press h-8 rounded-full bg-danger px-3 text-footnote font-semibold text-white">Remove</button>
-          <button onClick={() => setConfirm(false)} className="press h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold">Keep</button>
+          <button onClick={onRemove} className="press h-8 rounded-full bg-danger px-3 text-footnote font-semibold text-white max-sm:min-h-11">Remove</button>
+          <button onClick={() => setConfirm(false)} className="press h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold max-sm:min-h-11">Keep</button>
         </span>
       ) : (
         <button onClick={() => setConfirm(true)} aria-label={`Remove leave, ${span(l)}`}
-          className="press h-8 rounded-full px-3 text-footnote font-semibold text-danger-ink">Remove</button>
+          className="press h-8 rounded-full px-3 text-footnote font-semibold text-danger-ink max-sm:min-h-11">Remove</button>
       )}
     </li>
   );

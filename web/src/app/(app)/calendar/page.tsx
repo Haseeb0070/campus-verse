@@ -21,6 +21,7 @@ import { useAssignments, useMe } from "@/lib/queries";
 import { PageTitle } from "@/components/page-title";
 import { Loading } from "@/components/skeleton";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 
 interface Item {
   key: string;
@@ -154,7 +155,12 @@ export default function CalendarPage() {
   const monthLabel = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" })
     .format(first);
   const upcomingDays = [...byDay.keys()].filter((d) => d >= today && d < rangeEnd).sort();
-  const loading = events.isPending || assignments.isPending;
+  const failed = events.isError || assignments.isError;
+  const loading = !failed && (events.isPending || assignments.isPending);
+  const retry = () => {
+    if (events.isError) events.refetch();
+    if (assignments.isError) assignments.refetch();
+  };
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
@@ -195,6 +201,8 @@ export default function CalendarPage() {
           options={FILTERS.map((f) => ({ value: f.key, label: f.label }))} />
       </div>
 
+      {failed && <ErrorState error={events.error ?? assignments.error} onRetry={retry} what="the calendar" />}
+
       {view === "month" ? (
         <>
           <section aria-label={monthLabel} className="glass rounded-card p-3 sm:p-4">
@@ -215,16 +223,16 @@ export default function CalendarPage() {
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={monthLabel}>
+            <div className="grid grid-cols-7 gap-1 text-center">
               {WEEKDAYS.map((w) => (
-                <span key={w} role="columnheader" className="pb-1 text-caption font-semibold text-ink-2">{w}</span>
+                <span key={w} aria-hidden="true" className="pb-1 text-caption font-semibold text-ink-2">{w}</span>
               ))}
               {Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)).map((d) => {
                 const dayItems = byDay.get(d) ?? [];
                 const inMonth = d.slice(0, 7) === month.slice(0, 7);
                 const isSel = d === selected;
                 return (
-                  <button key={d} role="gridcell" aria-selected={isSel}
+                  <button key={d} aria-pressed={isSel}
                     aria-label={`${formatDay(d, { weekday: "long", day: "numeric", month: "long" })}, ${
                       dayItems.length ? `${dayItems.length} ${dayItems.length === 1 ? "item" : "items"}` : "nothing on"}`}
                     onClick={() => setSelected(d)}
@@ -264,7 +272,13 @@ export default function CalendarPage() {
               {selected === today ? "Today" : formatDay(selected, { weekday: "long", day: "numeric", month: "long" })}
             </h2>
             {(byDay.get(selected) ?? []).length === 0 ? (
-              <p className="px-3 pb-3 text-body text-ink-2">{loading ? "Loading…" : "Nothing on this day."}</p>
+              loading ? (
+                <Loading rows={2} />
+              ) : failed ? (
+                <p className="px-3 pb-3 text-body text-ink-2">We couldn&apos;t load this day.</p>
+              ) : (
+                <p className="px-3 pb-3 text-body text-ink-2">Nothing on this day.</p>
+              )
             ) : (
               <ul className="stagger">{(byDay.get(selected) ?? []).map((it) => <ItemRow key={it.key} item={it} tz={tz} />)}</ul>
             )}
@@ -273,7 +287,7 @@ export default function CalendarPage() {
       ) : (
         <>
           {loading && <Loading rows={4} />}
-          {!loading && upcomingDays.length === 0 && (
+          {!loading && !failed && upcomingDays.length === 0 && (
             <EmptyState title="Nothing in the next two months">
           Exams, events and deadlines for your courses will show up here.
         </EmptyState>

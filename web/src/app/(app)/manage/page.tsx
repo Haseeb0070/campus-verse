@@ -8,12 +8,17 @@ import { formatDay, formatDateTime } from "@/lib/format";
 import { useAudit, useOverview } from "@/lib/manage";
 import { useMe } from "@/lib/queries";
 import { PageTitle } from "@/components/page-title";
+import { ErrorState } from "@/components/error-state";
+import { Loading } from "@/components/skeleton";
+import { auditLabel } from "@/components/manage/audit-labels";
 
 export default function ManageOverview() {
   const me = useMe().data;
   const tz = me?.institution?.timezone;
-  const data = useOverview().data;
-  const recent = useAudit("").data?.slice(0, 6);
+  const overview = useOverview();
+  const data = overview.data;
+  const audit = useAudit("");
+  const recent = audit.data?.slice(0, 6);
   const groups = manageGroupsFor(true);
 
   const tiles = data
@@ -103,6 +108,10 @@ export default function ManageOverview() {
         ))}
       </div>
 
+      {overview.isPending && <Loading kind="cards" rows={4} />}
+      {overview.isError && (
+        <ErrorState error={overview.error} onRetry={() => overview.refetch()} what="the campus overview" />
+      )}
       <section aria-label="Campus at a glance" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {tiles.map(([label, value, sub]) => (
           <div key={String(label)} className="glass rounded-card p-4 sm:p-5">
@@ -130,6 +139,9 @@ export default function ManageOverview() {
               Full audit log
             </Link>
           </div>
+          {audit.isPending && <Loading rows={3} />}
+          {audit.isError && <ErrorState compact error={audit.error} onRetry={() => audit.refetch()} what="recent changes" />}
+          {audit.isSuccess && audit.data.length === 0 && <p className="text-body text-ink-2">No changes yet.</p>}
           <ul className="flex flex-col">
             {recent?.map((e) => (
               <li key={e.id} className="flex flex-col gap-0.5 border-b border-divider py-2.5 last:border-0 sm:flex-row sm:gap-3">
@@ -137,7 +149,7 @@ export default function ManageOverview() {
                   {formatDateTime(e.created_at, tz)}
                 </span>
                 <span className="min-w-0 break-words text-footnote">
-                  <span className="font-semibold">{e.actor ?? "System"}</span> · {e.action}
+                  <span className="font-semibold">{e.actor ?? "System"}</span> · {auditLabel(e.action)}
                 </span>
               </li>
             ))}

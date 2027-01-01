@@ -11,6 +11,7 @@ import { kindLabels, useShareOptions } from "@/lib/resources";
 import type { Resource, ResourceKind } from "@/lib/resources";
 import { Select } from "@/components/select";
 import { PageTitle } from "@/components/page-title";
+import { LeaveGuard } from "@/components/leave-guard";
 import { EmptyState } from "@/components/empty-state";
 
 export default function ShareResourcePage() {
@@ -29,6 +30,9 @@ export default function ShareResourcePage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Asks before leaving once something's been filled in; quiet again after sharing.
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && Boolean(title.trim() || description.trim() || url.trim() || file);
 
   const course =
     courses.find((c) => String(c.offering_id) === courseId) ??
@@ -68,6 +72,7 @@ export default function ShareResourcePage() {
     else form.append("url", url.trim());
 
     setBusy(true);
+    setSaved(true);
     try {
       const created = await apiFetch<Resource>("/api/resources", { method: "POST", body: form });
       await queryClient.invalidateQueries({ queryKey: ["resources"] });
@@ -75,6 +80,7 @@ export default function ShareResourcePage() {
     } catch (err) {
       setFormError(errorDetail(err, "Couldn't share it. Try again."));
       setBusy(false);
+      setSaved(false);
     }
   }
 
@@ -88,6 +94,7 @@ export default function ShareResourcePage() {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
+      <LeaveGuard when={dirty} what="this resource" />
       <header>
         <Link href="/resources" className="inline-flex items-center gap-1 text-footnote font-semibold text-accent-ink">
           <ChevronLeftIcon className="size-4" /> Resources
@@ -135,22 +142,33 @@ export default function ShareResourcePage() {
           {course && (
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1.5 text-footnote font-semibold text-ink-2">Who can see it</legend>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {course.whole_course && (
-                  <label className="flex items-center gap-2.5 text-body">
-                    <input type="checkbox" checked={targets.includes(wholeKey)} onChange={() => toggle(wholeKey)}
-                      className="size-5" />
-                    Every {course.course_code} section
-                  </label>
-                )}
-                {course.sections.map((s) => (
-                  <label key={s.key} className="flex items-center gap-2.5 text-body">
-                    <input type="checkbox" checked={targets.includes(s.key) || targets.includes(wholeKey)}
-                      disabled={targets.includes(wholeKey)} onChange={() => toggle(s.key)} className="size-5" />
-                    {s.code}
-                    <span className="text-ink-2">· {s.reach} {s.reach === 1 ? "person" : "people"}</span>
-                  </label>
-                ))}
+              <div className="flex flex-wrap gap-2">
+                {course.whole_course && (() => {
+                  const on = targets.includes(wholeKey);
+                  return (
+                    <button type="button" aria-pressed={on} onClick={() => toggle(wholeKey)}
+                      className={`press h-9 rounded-full px-3.5 text-footnote font-semibold max-sm:min-h-11 ${
+                        on ? "bg-accent text-on-accent" : "bg-fill-strong hover:bg-fill"}`}>
+                      {on && <span aria-hidden="true">✓ </span>}
+                      Every {course.course_code} section
+                    </button>
+                  );
+                })()}
+                {course.sections.map((s) => {
+                  const whole = targets.includes(wholeKey);
+                  const on = whole || targets.includes(s.key);
+                  return (
+                    <button key={s.key} type="button" aria-pressed={on} disabled={whole} onClick={() => toggle(s.key)}
+                      className={`press h-9 rounded-full px-3.5 text-footnote font-semibold disabled:opacity-60 max-sm:min-h-11 ${
+                        on ? "bg-accent text-on-accent" : "bg-fill-strong hover:bg-fill"}`}>
+                      {on && <span aria-hidden="true">✓ </span>}
+                      {s.code}
+                      <span className={on ? "ml-1.5 opacity-80" : "ml-1.5 text-ink-3"}>
+                        {s.reach} {s.reach === 1 ? "person" : "people"}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
               {err("targets")}
             </fieldset>

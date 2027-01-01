@@ -5,6 +5,8 @@ import { useState } from "react";
 import { DatePicker, todayIso } from "@/components/date-picker";
 import { Select } from "@/components/select";
 import { Switch } from "@/components/switch";
+import { ErrorState } from "@/components/error-state";
+import { Loading } from "@/components/skeleton";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { formatDay } from "@/lib/format";
 
@@ -48,7 +50,7 @@ export function DaysOff() {
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: KEY, queryFn: () => apiFetch<DayOff[]>("/api/manage/timetable/days-off") });
   const [adding, setAdding] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const today = todayIso();
   const days = list.data ?? [];
 
@@ -60,9 +62,9 @@ export function DaysOff() {
         queryClient.invalidateQueries({ queryKey: ["timetable"] }),
         queryClient.invalidateQueries({ queryKey: ["calendar-days-off"] }),
       ]);
-      setMessage(`Classes are back on ${span(d)}. The notice about it was withdrawn.`);
+      setMessage({ ok: true, text: `Classes are back on ${span(d)}. The notice about it was withdrawn.` });
     } catch (err) {
-      setMessage(errorDetail(err, "Couldn't remove those days."));
+      setMessage({ ok: false, text: errorDetail(err, "Couldn't remove those days.") });
     }
   }
 
@@ -74,13 +76,18 @@ export function DaysOff() {
           <p className="text-footnote text-ink-2">Exams, holidays or events: classes those days are off, with your reason.</p>
         </div>
         <button onClick={() => { setAdding((a) => !a); setMessage(null); }} aria-expanded={adding}
-          className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">
+          className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:min-h-11">
           {adding ? "Close" : "Add days off"}
         </button>
       </div>
-      {message && <p role="status" className="px-1 text-footnote text-success-ink">{message}</p>}
-      {adding && <AddDaysOff onDone={(text) => { setAdding(false); if (text) setMessage(text); }} />}
-      {days.length === 0 && !adding && (
+      {message && (
+        <p role={message.ok ? "status" : "alert"}
+          className={`px-1 text-footnote ${message.ok ? "text-success-ink" : "text-danger-ink"}`}>{message.text}</p>
+      )}
+      {adding && <AddDaysOff onDone={(text) => { setAdding(false); if (text) setMessage({ ok: true, text }); }} />}
+      {list.isPending && <Loading rows={2} />}
+      {list.isError && <ErrorState compact error={list.error} onRetry={() => list.refetch()} what="the days off" />}
+      {list.isSuccess && days.length === 0 && !adding && (
         <p className="px-1 text-footnote text-ink-3">None set. Every class runs as on the timetable.</p>
       )}
       {days.length > 0 && (
@@ -110,12 +117,12 @@ function DayOffRow({ day: d, past, onRemove }: { day: DayOff; past: boolean; onR
       ) : confirm ? (
         <span className="flex items-center gap-2">
           <span className="text-footnote text-ink-2">Classes back on?</span>
-          <button onClick={onRemove} className="press h-8 rounded-full bg-danger px-3 text-footnote font-semibold text-white">Remove</button>
-          <button onClick={() => setConfirm(false)} className="press h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold">Keep</button>
+          <button onClick={onRemove} className="press h-8 rounded-full bg-danger px-3 text-footnote font-semibold text-white max-sm:min-h-11">Remove</button>
+          <button onClick={() => setConfirm(false)} className="press h-8 rounded-full bg-fill-strong px-3 text-footnote font-semibold max-sm:min-h-11">Keep</button>
         </span>
       ) : (
         <button onClick={() => setConfirm(true)} aria-label={`Remove ${d.reason}, ${span(d)}`}
-          className="press h-8 rounded-full px-3 text-footnote font-semibold text-danger-ink">Remove</button>
+          className="press h-8 rounded-full px-3 text-footnote font-semibold text-danger-ink max-sm:min-h-11">Remove</button>
       )}
     </li>
   );

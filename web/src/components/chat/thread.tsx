@@ -18,7 +18,8 @@ import {
   TrashIcon,
 } from "@/components/icons";
 import { useAnchoredPopover } from "@/components/use-anchored-popover";
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, errorDetail } from "@/lib/api";
+import { Loading } from "@/components/skeleton";
 import { quoteOf, REACTIONS, useChat, useConversations } from "@/lib/chat";
 import { courseBg, fileSize, formatDay, formatTime, tileLabel } from "@/lib/format";
 import { useMe } from "@/lib/queries";
@@ -80,6 +81,8 @@ export function Thread({ conversationId }: { conversationId: number }) {
   const router = useRouter();
   const [answering, setAnswering] = useState<"accept" | "decline" | null>(null);
   const [answerError, setAnswerError] = useState<string | null>(null);
+  const [confirmDecline, setConfirmDecline] = useState(false);
+  const [muteError, setMuteError] = useState<string | null>(null);
 
   // Private chats start as a message request (see apps/chat/services.py).
   const request = conversation?.kind === "direct" ? conversation.request_status : "accepted";
@@ -160,13 +163,15 @@ export function Thread({ conversationId }: { conversationId: number }) {
         Array.isArray(list) ? list.map((c) => (c.id === conversationId ? { ...c, muted: to } : c)) : list,
       );
     flip(muted);
+    setMuteError(null);
     try {
       await apiFetch(`/api/chat/conversations/${conversationId}/mute`, {
         method: "POST",
         body: JSON.stringify({ muted }),
       });
-    } catch {
+    } catch (err) {
       flip(!muted);
+      setMuteError(errorDetail(err, "Couldn't change notifications. Try again."));
     }
   }
 
@@ -216,7 +221,7 @@ export function Thread({ conversationId }: { conversationId: number }) {
         )}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-headline font-semibold">
-            {conversation?.title ?? "Loading…"}
+            {conversation?.title ?? <Loading kind="line" className="w-40" />}
           </span>
           <span className="flex items-center gap-1.5 text-footnote text-ink-2">
             {conversation?.other ? `${conversation.other.detail} · private` : conversation?.course_title}
@@ -252,6 +257,15 @@ export function Thread({ conversationId }: { conversationId: number }) {
         )}
         {conversation?.kind === "direct" && <ChatMenu conversation={conversation} />}
       </header>
+      {muteError && (
+        <p role="alert" className="flex items-center justify-between gap-3 border-b border-divider px-4 py-2 text-footnote text-danger-ink">
+          {muteError}
+          <button type="button" onClick={() => setMuteError(null)} aria-label="Dismiss"
+            className="press grid size-7 shrink-0 place-items-center rounded-full hover:bg-fill max-sm:size-11">
+            <span aria-hidden="true">×</span>
+          </button>
+        </p>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-4 py-3" aria-live="polite">
         <div className="flex flex-col gap-1">
@@ -391,13 +405,37 @@ export function Thread({ conversationId }: { conversationId: number }) {
             </button>
             <button
               type="button"
-              onClick={() => answer("decline")}
-              disabled={answering !== null}
+              onClick={() => setConfirmDecline(true)}
+              disabled={answering !== null || confirmDecline}
+              aria-expanded={confirmDecline}
               className="press h-10 flex-1 rounded-full bg-fill-strong px-5 text-body font-semibold disabled:opacity-60 sm:flex-none max-sm:h-11"
             >
-              {answering === "decline" ? "Declining…" : "Decline"}
+              Decline
             </button>
           </div>
+          {confirmDecline && (
+            <div className="arrive mt-3 flex flex-wrap items-center gap-2 rounded-row bg-fill p-3">
+              <span className="min-w-0 flex-1 text-footnote text-ink-2">
+                Decline {otherName}&apos;s request? This chat will be removed and they won&apos;t be able to message you here.
+              </span>
+              <button
+                type="button"
+                onClick={() => setConfirmDecline(false)}
+                disabled={answering !== null}
+                className="press h-9 rounded-full bg-fill-strong px-4 text-footnote font-semibold disabled:opacity-60 max-sm:min-h-11"
+              >
+                Keep
+              </button>
+              <button
+                type="button"
+                onClick={() => answer("decline")}
+                disabled={answering !== null}
+                className="press h-9 rounded-full bg-danger px-4 text-footnote font-semibold text-white disabled:opacity-60 max-sm:min-h-11"
+              >
+                {answering === "decline" ? "Declining…" : "Decline"}
+              </button>
+            </div>
+          )}
         </div>
       ) : conversation?.blocked_by_me ? (
         <BlockedBar conversation={conversation} />
@@ -952,18 +990,23 @@ function ChatMenu({ conversation: c }: { conversation: Conversation }) {
 function BlockedBar({ conversation: c }: { conversation: Conversation }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   async function unblock() {
     setBusy(true);
+    setError(null);
     try {
       await apiFetch(`/api/chat/conversations/${c.id}/block`, { method: "POST", body: JSON.stringify({ blocked: false }) });
       await qc.invalidateQueries({ queryKey: ["chat", "conversations"] });
+    } catch (err) {
+      setError(errorDetail(err, "Couldn't unblock. Try again."));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <div className="flex items-center justify-center gap-3 border-t border-divider px-4 py-3 text-footnote text-ink-2">
+    <div className="flex flex-wrap items-center justify-center gap-3 border-t border-divider px-4 py-3 text-footnote text-ink-2">
       <span>You blocked {c.other?.name ?? "this person"}.</span>
+      {error && <span role="alert" className="w-full text-center text-danger-ink">{error}</span>}
       <button
         onClick={unblock}
         disabled={busy}

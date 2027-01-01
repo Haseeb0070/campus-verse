@@ -12,6 +12,7 @@ import { courseBg, fileSize, formatDateTime, relativeTime } from "@/lib/format";
 import { useAssignment, useAssignmentRoster, useMe, useUploadRules } from "@/lib/queries";
 import type { Assignment, AssignmentRosterRow, StoredFileInfo, SubmissionInfo } from "@/lib/types";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 function FileLink({ file }: { file: StoredFileInfo }) {
   return (
@@ -63,6 +64,9 @@ export default function AssignmentPage() {
           <p className="text-headline font-semibold">This assignment isn&apos;t available</p>
           <p className="mt-1 text-body text-ink-2">It may not be open yet, or it&apos;s for another subject.</p>
         </div>
+      )}
+      {assignment.isError && !notFound && (
+        <ErrorState error={assignment.error} onRetry={() => assignment.refetch()} what="this assignment" />
       )}
       {assignment.isPending && <Loading kind="text" rows={4} />}
 
@@ -133,6 +137,7 @@ function StudentPanel({ a, tz }: { a: Assignment; tz?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
+  const [confirmLast, setConfirmLast] = useState(false);
 
   const used = a.my_attempts ?? 0;
   const left = a.max_attempts - used;
@@ -148,6 +153,8 @@ function StudentPanel({ a, tz }: { a: Assignment; tz?: string }) {
     if (!text.trim() && files.length === 0) return setError("Add a written answer or a file.");
     if (rules && files.some((f) => f.size > rules.max_mb * 1024 * 1024))
       return setError(`Each file can be up to ${rules.max_mb} MB.`);
+    // The last attempt can't be taken back: ask once before it goes.
+    if (left === 1 && !confirmLast) return setConfirmLast(true);
 
     const form = new FormData();
     if (text.trim()) form.append("text", text);
@@ -164,7 +171,20 @@ function StudentPanel({ a, tz }: { a: Assignment; tz?: string }) {
       setError(errorDetail(err, "Couldn't submit. Check your connection and try again."));
     } finally {
       setBusy(false);
+      setConfirmLast(false);
     }
+  }
+
+  function pick(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (picked.length === 0) return;
+    // Picking again adds to the files already chosen instead of replacing them.
+    setFiles((prev) => [
+      ...prev,
+      ...picked.filter((f) => !prev.some((p) => p.name === f.name && p.size === f.size)),
+    ]);
+    setFileKey((k) => k + 1);
+    setError(null);
   }
 
   return (
@@ -204,26 +224,62 @@ function StudentPanel({ a, tz }: { a: Assignment; tz?: string }) {
             </label>
           )}
           {wantsFiles && (
-            <label className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
-              Files
-              <input key={fileKey} type="file" multiple accept={rules?.accept}
-                onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-                className="text-body font-normal text-ink file:mr-3 file:h-10 file:rounded-full file:border-0 file:bg-fill-strong file:px-4 file:font-semibold" />
+            <div className="flex flex-col gap-1.5 text-footnote font-semibold text-ink-2">
+              <span id="files-h">Files</span>
+              {files.length > 0 && (
+                <ul aria-labelledby="files-h" className="flex flex-wrap gap-2">
+                  {files.map((f, i) => (
+                    <li key={`${f.name}-${i}`} className="flex items-center gap-1.5 rounded-full bg-fill-strong py-1 pr-1 pl-3 font-normal text-ink">
+                      <span className="max-w-48 truncate font-semibold">{f.name}</span>
+                      <span className="text-ink-2">{fileSize(f.size)}</span>
+                      <button type="button" aria-label={`Remove ${f.name}`}
+                        onClick={() => setFiles(files.filter((_, j) => j !== i))}
+                        className="grid size-6 place-items-center rounded-full hover:bg-fill max-sm:size-9">
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <label className="press inline-flex h-10 cursor-pointer items-center self-start rounded-full bg-fill-strong px-4 font-semibold text-ink focus-within:ring-2 focus-within:ring-accent/50 max-sm:min-h-11">
+                {files.length > 0 ? "Add more files" : "Choose files"}
+                <input key={fileKey} type="file" multiple accept={rules?.accept} className="sr-only"
+                  onChange={(e) => pick(e.target.files)} />
+              </label>
               <span className="font-normal text-ink-3">
                 PDF, Word, PowerPoint, Excel, images, zip or code files, up to {rules?.max_mb ?? 20} MB each.
               </span>
-            </label>
+            </div>
           )}
           {error && (
             <p role="alert" className="rounded-row bg-danger/10 px-4 py-3 text-footnote font-medium text-danger-ink">
               {error}
             </p>
           )}
-          <button type="submit" disabled={busy}
-            className="press h-11 self-end rounded-full bg-accent px-6 text-body font-semibold text-on-accent disabled:opacity-60">
-            {busy ? "Submitting…" : "Submit"}
-          </button>
+          {confirmLast ? (
+            <div role="group" aria-label="Confirm last attempt"
+              className="flex flex-wrap items-center justify-end gap-2 rounded-row bg-warning/15 px-4 py-3">
+              <span className="mr-auto text-footnote font-medium">This is your last attempt. Hand it in?</span>
+              <button type="button" onClick={() => setConfirmLast(false)} disabled={busy}
+                className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold disabled:opacity-60 max-sm:h-11">
+                Not yet
+              </button>
+              <button type="submit" disabled={busy}
+                className="press h-10 rounded-full bg-accent px-5 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
+                {busy ? "Submitting…" : "Hand it in"}
+              </button>
+            </div>
+          ) : (
+            <button type="submit" disabled={busy}
+              className="press h-11 self-end rounded-full bg-accent px-6 text-body font-semibold text-on-accent disabled:opacity-60">
+              {busy ? "Submitting…" : "Submit"}
+            </button>
+          )}
         </form>
+      )}
+
+      {used > 0 && left <= 0 && (
+        <p className="px-1 text-footnote text-ink-2">You&apos;ve used all your attempts.</p>
       )}
 
       {!canSubmit && used === 0 && (
@@ -251,15 +307,19 @@ function TeacherPanel({ a, tz }: { a: Assignment; tz?: string }) {
   const roster = useAssignmentRoster(a.id, true);
   const [confirmRelease, setConfirmRelease] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
+  const [releasing, setReleasing] = useState(false);
 
   async function release() {
+    if (releasing) return;
     setReleaseError(null);
+    setReleasing(true);
     try {
       await apiFetch(`/api/assignments/${a.id}/release`, { method: "POST" });
       await queryClient.invalidateQueries({ queryKey: ["assignments"] });
     } catch (err) {
       setReleaseError(errorDetail(err, "Couldn't release grades. Try again."));
     } finally {
+      setReleasing(false);
       setConfirmRelease(false);
     }
   }
@@ -287,16 +347,18 @@ function TeacherPanel({ a, tz }: { a: Assignment; tz?: string }) {
             <span className="text-ink-2">
               {ungraded > 0 ? `${ungraded} not graded yet. ` : ""}Students will see their marks.
             </span>
-            <button onClick={release} className="press rounded-full bg-accent px-3 py-1.5 text-on-accent inline-flex items-center justify-center max-sm:min-h-11">
-              Release
+            <button onClick={release} disabled={releasing}
+              className="press rounded-full bg-accent px-3 py-1.5 text-on-accent disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11">
+              {releasing ? "Releasing…" : "Release"}
             </button>
-            <button onClick={() => setConfirmRelease(false)} className="rounded-full px-2 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
+            <button onClick={() => setConfirmRelease(false)} disabled={releasing}
+              className="rounded-full px-2 py-1.5 disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11">
               Cancel
             </button>
           </span>
         ) : (
           <button onClick={() => setConfirmRelease(true)}
-            className="press rounded-full bg-fill-strong px-4 py-2 text-footnote font-semibold">
+            className="press rounded-full bg-fill-strong px-4 py-2 text-footnote font-semibold max-sm:min-h-11">
             Release grades
           </button>
         )}
@@ -304,10 +366,11 @@ function TeacherPanel({ a, tz }: { a: Assignment; tz?: string }) {
       {releaseError && <p role="alert" className="text-footnote text-danger-ink">{releaseError}</p>}
 
       {roster.isPending && <Loading kind="text" rows={4} />}
+      {roster.isError && <ErrorState compact error={roster.error} onRetry={() => roster.refetch()} what="the class list" />}
       {roster.data?.length === 0 && <p className="text-body text-ink-2">No students in this subject yet.</p>}
       <ul className="flex flex-col gap-2">
         {roster.data?.map((row) => (
-          <GradeRow key={`${row.student.id}-${row.grade?.points ?? ""}`} a={a} row={row} tz={tz} />
+          <GradeRow key={row.student.id} a={a} row={row} tz={tz} />
         ))}
       </ul>
     </section>

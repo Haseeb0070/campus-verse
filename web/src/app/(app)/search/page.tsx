@@ -10,6 +10,8 @@ import { apiFetch } from "@/lib/api";
 import { courseBg, relativeTime } from "@/lib/format";
 import type { CourseColor } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
+import { ErrorState } from "@/components/error-state";
+import { Loading } from "@/components/skeleton";
 
 interface Hit {
   id: number;
@@ -142,7 +144,9 @@ function SearchInner() {
       {committed.length < 2 ? (
         <p className="text-body text-ink-2">Type at least two letters.</p>
       ) : results.isPending ? (
-        <p className="text-body text-ink-2">Searching…</p>
+        <Loading rows={3} />
+      ) : results.isError ? (
+        <ErrorState error={results.error} onRetry={() => results.refetch()} what="search results" />
       ) : results.data && results.data.total === 0 ? (
         <div className="glass rounded-card p-6">
           <p className="text-headline font-semibold">Nothing found for “{committed}”</p>

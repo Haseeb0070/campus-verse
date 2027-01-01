@@ -14,6 +14,8 @@ import { relativeTime } from "@/lib/format";
 import { PaperclipIcon } from "./icons";
 import { Linkified } from "./linkified";
 import { ReportDialog } from "./report-dialog";
+import { ErrorState } from "./error-state";
+import { Loading } from "./skeleton";
 
 function Who({ person, size = "size-10" }: { person: FeedPerson; size?: string }) {
   return (
@@ -39,7 +41,7 @@ async function moderate(type: "post" | "comment", id: number, action: "hide" | "
   });
 }
 
-export function PostCard({ post }: { post: FeedPost }) {
+export function PostCard({ post, highlight = false }: { post: FeedPost; highlight?: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [reporting, setReporting] = useState<{ type: "post" | "comment"; id: number } | null>(null);
@@ -69,7 +71,8 @@ export function PostCard({ post }: { post: FeedPost }) {
   const files = post.attachments.filter((a) => !a.content_type.startsWith("image/"));
 
   return (
-    <article id={`post-${post.id}`} className="glass scroll-mt-6 rounded-card p-5">
+    <article id={`post-${post.id}`}
+      className={`glass scroll-mt-6 rounded-card p-5 ring-accent/60 transition-shadow duration-500 ${highlight ? "ring-2" : ""}`}>
       {post.visibility === "hidden" && (
         <p className="mb-3 rounded-row bg-warning/15 px-3 py-2 text-footnote font-medium">
           Hidden by a moderator. {post.mine ? "Only you and moderators can see it." : "Students can't see it."}
@@ -180,20 +183,26 @@ export function PostCard({ post }: { post: FeedPost }) {
   );
 }
 
+/** The small text actions under a comment: tight on a desktop, a full tap target on a phone. */
+const linkBtn = "rounded-full px-1.5 py-0.5 hover:bg-fill-strong inline-flex items-center max-sm:min-h-11 max-sm:px-2.5";
+
 function Comments({ post, onReport }: { post: FeedPost; onReport: (id: number) => void }) {
   const queryClient = useQueryClient();
   const comments = useComments(post.id, true);
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<FeedComment | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
 
   const top = (comments.data ?? []).filter((c) => !c.parent_id);
   const replies = (id: number) => (comments.data ?? []).filter((c) => c.parent_id === id);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim()) return;
+    if (!draft.trim() || sending) return;
     setError(null);
+    setSending(true);
     try {
       await apiFetch(`/api/feed/posts/${post.id}/comments`, {
         method: "POST",
@@ -204,6 +213,8 @@ function Comments({ post, onReport }: { post: FeedPost; onReport: (id: number) =
       await queryClient.invalidateQueries({ queryKey: ["feed"] });
     } catch (err) {
       setError(errorDetail(err, "Couldn't post your comment."));
+    } finally {
+      setSending(false);
     }
   }
 
@@ -223,19 +234,31 @@ function Comments({ post, onReport }: { post: FeedPost; onReport: (id: number) =
           </p>
           <p className="whitespace-pre-wrap break-words text-body"><Linkified text={c.body} /></p>
         </div>
-        <p className="mt-0.5 flex gap-3 px-2 text-caption font-semibold text-ink-3">
-          <span className="font-normal">{relativeTime(c.created_at)}</span>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1 px-1 text-caption font-semibold text-ink-3">
+          <span className="px-1 font-normal">{relativeTime(c.created_at)}</span>
           {!nested && post.visibility === "visible" && (
-            <button onClick={() => setReplyTo(c)}>Reply</button>
+            <button onClick={() => setReplyTo(c)} className={linkBtn}>Reply</button>
           )}
-          {!c.mine && <button onClick={() => onReport(c.id)}>Report</button>}
-          {c.mine && (
-            <button onClick={() => act(() => apiFetch(`/api/feed/comments/${c.id}`, { method: "DELETE" }))}>
-              Delete
-            </button>
-          )}
+          {!c.mine && <button onClick={() => onReport(c.id)} className={linkBtn}>Report</button>}
+          {c.mine &&
+            (confirmingDelete === c.id ? (
+              <>
+                <span className="px-1 font-normal text-ink-2">Delete this comment?</span>
+                <button
+                  onClick={() => {
+                    setConfirmingDelete(null);
+                    act(() => apiFetch(`/api/feed/comments/${c.id}`, { method: "DELETE" }));
+                  }}
+                  className={`${linkBtn} text-danger-ink`}>
+                  Delete
+                </button>
+                <button onClick={() => setConfirmingDelete(null)} className={linkBtn}>Cancel</button>
+              </>
+            ) : (
+              <button onClick={() => setConfirmingDelete(c.id)} className={linkBtn}>Delete</button>
+            ))}
           {post.can_moderate && !c.mine && (
-            <button onClick={() => act(() => moderate("comment", c.id, c.visibility === "hidden" ? "restore" : "hide"))}>
+            <button onClick={() => act(() => moderate("comment", c.id, c.visibility === "hidden" ? "restore" : "hide"))} className={linkBtn}>
               {c.visibility === "hidden" ? "Restore" : "Hide"}
             </button>
           )}
@@ -246,7 +269,8 @@ function Comments({ post, onReport }: { post: FeedPost; onReport: (id: number) =
 
   return (
     <div className="mt-4 border-t border-divider pt-4">
-      {comments.isPending && <p className="text-footnote text-ink-2">Loading comments…</p>}
+      {comments.isPending && <Loading rows={2} />}
+      {comments.isError && <ErrorState compact error={comments.error} onRetry={() => comments.refetch()} what="the comments" />}
       <ul className="flex flex-col gap-3">
         {top.map((c) => [row(c), ...replies(c.id).map((r) => row(r, true))])}
       </ul>
@@ -255,7 +279,7 @@ function Comments({ post, onReport }: { post: FeedPost; onReport: (id: number) =
           {replyTo && (
             <p className="flex items-center gap-2 px-1 text-caption text-ink-2">
               Replying to {replyTo.author.name}
-              <button type="button" onClick={() => setReplyTo(null)} className="font-semibold">Cancel</button>
+              <button type="button" onClick={() => setReplyTo(null)} className={`${linkBtn} text-ink-2`}>Cancel</button>
             </p>
           )}
           <div className="flex items-center gap-2 rounded-full bg-fill p-1 pl-4 ring-accent/60 focus-within:ring-2">
@@ -263,9 +287,9 @@ function Comments({ post, onReport }: { post: FeedPost; onReport: (id: number) =
             <input id={`c-${post.id}`} value={draft} maxLength={2000} onChange={(e) => setDraft(e.target.value)}
               placeholder={replyTo ? "Write a reply" : "Write a comment"}
               className="h-9 min-w-0 flex-1 bg-transparent text-body outline-none focus-visible:outline-none" />
-            <button type="submit" disabled={!draft.trim()}
+            <button type="submit" disabled={!draft.trim() || sending}
               className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-40 max-sm:h-11">
-              Send
+              {sending ? "Sending…" : "Send"}
             </button>
           </div>
           {error && <p role="alert" className="px-1 text-footnote text-danger-ink">{error}</p>}

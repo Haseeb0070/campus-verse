@@ -10,6 +10,7 @@ import { courseBg, tileLabel } from "@/lib/format";
 import { useRoster } from "@/lib/queries";
 import type { Conversation, Person } from "@/lib/types";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 type Rep = { student_id: number; role: "cr" | "gr"; name: string; chosen_by: string };
 
@@ -31,10 +32,10 @@ function PersonRow({ person, badge, children }: { person: Person; badge?: string
         {person.initials}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-body font-semibold">
-          {person.name}
+        <span className="flex min-w-0 items-center gap-2 text-body font-semibold">
+          <span className="min-w-0 truncate">{person.name}</span>
           {badge && (
-            <span className="rounded-md bg-accent/12 px-1.5 py-px text-caption text-accent-ink">{badge}</span>
+            <span className="shrink-0 rounded-md bg-accent/12 px-1.5 py-px text-caption text-accent-ink">{badge}</span>
           )}
         </span>
         <a href={`mailto:${person.email}`} className="block truncate text-footnote text-ink-2 hover:underline">
@@ -70,7 +71,7 @@ function ChatButton({ person }: { person: Person }) {
   }
 
   return (
-    <span className="flex flex-col items-end gap-1">
+    <span className="flex shrink-0 flex-col items-end gap-1">
       <button onClick={open} disabled={busy} aria-label={`Chat with ${person.name}`}
         className="press h-9 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
         {busy ? "Opening…" : "Chat"}
@@ -99,6 +100,9 @@ export default function RosterPage() {
           <p className="text-headline font-semibold">This roster isn&apos;t available</p>
           <p className="mt-1 text-body text-ink-2">You can only see rosters for subjects you teach.</p>
         </div>
+      )}
+      {roster.isError && !notFound && (
+        <ErrorState error={roster.error} onRetry={() => roster.refetch()} what="this subject" />
       )}
       {roster.isPending && <Loading kind="text" rows={4} />}
 

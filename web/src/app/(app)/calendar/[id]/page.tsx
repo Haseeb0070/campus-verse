@@ -13,6 +13,7 @@ import { categoryTone, useAttendees, useEvent } from "@/lib/events";
 import type { CampusEvent } from "@/lib/events";
 import { useMe } from "@/lib/queries";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 function when(e: CampusEvent, tz?: string) {
   const day = (iso: string) =>
@@ -39,8 +40,14 @@ function Attendees({ id }: { id: number }) {
   return (
     <section aria-labelledby="who-h" className="glass rounded-card p-3">
       <h2 id="who-h" className="px-3 pt-2 pb-1 text-headline font-semibold">
-        Who&apos;s coming <span className="text-ink-3">{going.length}</span>
+        Who&apos;s coming {people.isSuccess && <span className="text-ink-3">{going.length}</span>}
       </h2>
+      {people.isPending && <Loading rows={2} />}
+      {people.isError && (
+        <div className="px-1 pb-1">
+          <ErrorState compact error={people.error} onRetry={() => people.refetch()} what="who's coming" />
+        </div>
+      )}
       {people.data?.length === 0 && <p className="px-3 pb-3 text-body text-ink-2">Nobody has signed up yet.</p>}
       {[["Going", going], ["Waitlist", waiting]].map(([title, list]) =>
         (list as typeof going).length > 0 ? (
@@ -78,6 +85,7 @@ export default function EventPage() {
   const [moving, setMoving] = useState(false);
   const [moveTo, setMoveTo] = useState("");
   const [moveWhy, setMoveWhy] = useState("");
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const notFound = event.error instanceof ApiError && event.error.status === 404;
   const e = event.data;
 
@@ -92,6 +100,7 @@ export default function EventPage() {
       await queryClient.invalidateQueries({ queryKey: ["events"] });
       setCancelling(false);
       setMoving(false);
+      setConfirmLeave(false);
     } catch (err) {
       setError(errorDetail(err, "That didn't work. Try again."));
     } finally {
@@ -110,6 +119,9 @@ export default function EventPage() {
           <p className="text-headline font-semibold">This event isn&apos;t available</p>
           <p className="mt-1 text-body text-ink-2">It may be for a group you&apos;re not part of.</p>
         </div>
+      )}
+      {event.isError && !notFound && (
+        <ErrorState error={event.error} onRetry={() => event.refetch()} what="this event" />
       )}
 
       {e && (
@@ -163,8 +175,24 @@ export default function EventPage() {
                 </p>
               </div>
               {e.registration_open && (
-                e.my_status ? (
-                  <button onClick={() => act("DELETE", "/registration")} disabled={busy}
+                e.my_status && confirmLeave ? (
+                  <div role="group" aria-label="Confirm" className="flex w-full flex-wrap items-center gap-2 rounded-row bg-fill px-3 py-2">
+                    <span className="mr-auto text-footnote">
+                      {e.my_status === "going"
+                        ? "Give up your place? Someone on the waitlist may get it."
+                        : "Leave the waitlist? You'll lose your spot in line."}
+                    </span>
+                    <button onClick={() => setConfirmLeave(false)} disabled={busy}
+                      className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold disabled:opacity-60 max-sm:h-11">
+                      Keep
+                    </button>
+                    <button onClick={() => act("DELETE", "/registration")} disabled={busy}
+                      className="press h-10 rounded-full bg-danger px-4 text-footnote font-semibold text-white disabled:opacity-60 max-sm:h-11">
+                      {busy ? "One moment…" : e.my_status === "going" ? "Give up" : "Leave"}
+                    </button>
+                  </div>
+                ) : e.my_status ? (
+                  <button onClick={() => setConfirmLeave(true)} disabled={busy}
                     className="press h-11 rounded-full bg-fill-strong px-5 text-body font-semibold disabled:opacity-60">
                     {e.my_status === "going" ? "Give up my place" : "Leave the waitlist"}
                   </button>

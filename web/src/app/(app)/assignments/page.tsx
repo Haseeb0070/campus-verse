@@ -8,6 +8,7 @@ import type { Assignment } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { Loading } from "@/components/skeleton";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 
 function Row({ a, tz }: { a: Assignment; tz?: string }) {
   return (
@@ -66,9 +67,7 @@ export default function AssignmentsPage() {
 
       {assignments.isPending && <Loading rows={4} />}
       {assignments.isError && (
-        <p role="alert" className="glass rounded-card p-6 text-body">
-          Couldn&apos;t load assignments. Check your connection and try again.
-        </p>
+        <ErrorState error={assignments.error} onRetry={() => assignments.refetch()} what="assignments" />
       )}
       {assignments.isSuccess && list.length === 0 && (
         <EmptyState title="No assignments yet" action={teaches ? { label: "Set an assignment", href: "/assignments/new" } : undefined}>

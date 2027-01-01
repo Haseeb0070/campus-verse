@@ -34,7 +34,7 @@ function OpenWith() {
       <p className="text-headline font-semibold">Pick a conversation</p>
       <p className="mt-1 text-body text-ink-2">
         Every subject you&apos;re in has its own chat. Use New message to write one to one to someone in
-        your sections, your department&apos;s staff or an admin.
+        your subjects, your department&apos;s staff or an admin.
       </p>
     </div>
   );

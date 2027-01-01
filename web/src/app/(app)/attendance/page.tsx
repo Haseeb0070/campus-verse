@@ -12,6 +12,7 @@ import { formatDay, formatTime, relativeTime } from "@/lib/format";
 import { useMe, useTeaching, useTimetable } from "@/lib/queries";
 import { useRepsMine } from "@/lib/reps";
 import { PageTitle } from "@/components/page-title";
+import { LeaveGuard } from "@/components/leave-guard";
 import { Loading } from "@/components/skeleton";
 
 const MARKS: Mark[] = ["present", "late", "absent", "excused"];
@@ -37,6 +38,9 @@ function Roster({ sheet, onSaved, onOpenOther }: {
   const frozen = sheet.locked || blocked || (sheet.saved && !changing);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Marks tapped but not saved: ask before the page is left.
+  const [start] = useState(() => JSON.stringify(initial()));
+  const dirty = !frozen && !busy && JSON.stringify(marks) !== start;
   const counts = MARKS.map((m) => [m, Object.values(marks).filter((x) => x === m).length] as const);
 
   async function save() {
@@ -65,13 +69,14 @@ function Roster({ sheet, onSaved, onOpenOther }: {
 
   return (
     <section aria-label="Attendance" className="glass flex flex-col gap-3 rounded-card p-4">
+      <LeaveGuard when={dirty} what="this attendance" />
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <p className="text-footnote text-ink-2">
           {counts.filter(([, n]) => n).map(([m, n]) => `${n} ${markLabels[m].toLowerCase()}`).join(" · ")}
         </p>
         {!frozen && (
           <button onClick={() => setMarks(Object.fromEntries(sheet.marks.map((m) => [m.student_id, "present"])))}
-            className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">
+            className="press h-9 rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:min-h-11">
             Mark everyone present
           </button>
         )}
@@ -87,13 +92,13 @@ function Roster({ sheet, onSaved, onOpenOther }: {
               )}
               {m.teacher_only && <span className="block text-footnote text-ink-2">You: the teacher marks you</span>}
             </span>
-            <span role="radiogroup" aria-label={`${m.name}`} className="flex rounded-full bg-fill p-0.5">
+            <span role="radiogroup" aria-label={`${m.name}`} className="flex rounded-full bg-fill p-0.5 max-sm:w-full">
               {MARKS.map((mark) => {
                 const on = marks[m.student_id] === mark;
                 return (
                   <button key={mark} role="radio" aria-checked={on} disabled={frozen || m.teacher_only}
                     onClick={() => setMarks((x) => ({ ...x, [m.student_id]: mark }))}
-                    className={`h-8 rounded-full px-3 text-footnote font-semibold disabled:cursor-default ${
+                    className={`h-8 rounded-full px-3 text-footnote font-semibold disabled:cursor-default max-sm:h-11 max-sm:flex-1 max-sm:px-1 ${
                       on ? markOn[mark] : "text-ink-2"}`}>
                     {markLabels[mark]}
                   </button>
@@ -227,7 +232,7 @@ function SectionReport({ sectionId }: { sectionId: number }) {
             {report.data.sessions.length} {report.data.sessions.length === 1 ? "class" : "classes"} recorded
           </span>
         </h2>
-        <a href={`/api/attendance/sections/${sectionId}/report.csv`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold">
+        <a href={`/api/attendance/sections/${sectionId}/report.csv`} download className="press inline-flex h-9 items-center rounded-full bg-fill-strong px-3.5 text-footnote font-semibold max-sm:min-h-11">
           Download (Excel)
         </a>
       </div>

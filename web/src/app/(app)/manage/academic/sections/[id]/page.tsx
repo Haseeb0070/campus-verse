@@ -7,6 +7,8 @@ import { useState } from "react";
 import { ChevronLeftIcon } from "@/components/icons";
 import { PersonPicker } from "@/components/manage/structure-forms";
 import { Select } from "@/components/select";
+import { ErrorState } from "@/components/error-state";
+import { Loading } from "@/components/skeleton";
 import { ApiError, apiFetch, errorDetail } from "@/lib/api";
 import { courseBg } from "@/lib/format";
 import { cohortsKey, structureKey, useSectionDetail, useStructure } from "@/lib/structure";
@@ -30,11 +32,15 @@ export default function SectionPage() {
   const [picking, setPicking] = useState<"teacher" | "student" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const s = section.data;
   const notFound = section.error instanceof ApiError && section.error.status === 404;
 
   async function call(method: string, path: string, body?: unknown) {
     setError(null);
+    setBusy(true);
     try {
       const saved = await apiFetch<SectionDetail>(`/api/manage/structure/sections/${id}${path}`, {
         method, body: body === undefined ? undefined : JSON.stringify(body),
@@ -46,6 +52,8 @@ export default function SectionPage() {
     } catch (err) {
       setError(errorDetail(err, "Couldn't save. Try again."));
       return false;
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -55,6 +63,10 @@ export default function SectionPage() {
         <ChevronLeftIcon className="size-4" /> Sections &amp; subjects
       </Link>
       {notFound && <p className="glass rounded-card p-6 text-body">This subject isn&apos;t one you manage.</p>}
+      {section.isPending && <Loading kind="text" />}
+      {section.isError && !notFound && (
+        <ErrorState error={section.error} onRetry={() => section.refetch()} what="this subject" />
+      )}
       {s && (
         <>
           <header className="flex flex-wrap items-center gap-4">
@@ -64,10 +76,30 @@ export default function SectionPage() {
               <h1 className="text-title-1 font-bold">{s.course_code} · {s.code}</h1>
               <p className="text-body text-ink-2">{s.course_title} · {s.term}{s.status === "archived" && " · archived"}</p>
             </div>
-            <button className={quiet} onClick={() => call("PATCH", "", { status: s.status === "active" ? "archived" : "active" })}>
-              {s.status === "active" ? "Archive subject" : "Restore subject"}
-            </button>
+            {s.status === "active" ? (
+              <button className={`${quiet} max-sm:min-h-11`} disabled={busy || confirmArchive} aria-expanded={confirmArchive}
+                onClick={() => setConfirmArchive(true)}>
+                Archive subject
+              </button>
+            ) : (
+              <button className={`${quiet} max-sm:min-h-11`} disabled={busy} onClick={() => call("PATCH", "", { status: "active" })}>
+                {busy ? "Restoring…" : "Restore subject"}
+              </button>
+            )}
           </header>
+
+          {confirmArchive && s.status === "active" && (
+            <div className="flex flex-wrap items-center gap-3 rounded-row bg-danger/8 px-4 py-3 text-footnote">
+              <span className="min-w-0 flex-1">
+                Archive {s.course_code} · {s.code}? It leaves everyone&apos;s timetable and lists. You can restore it later.
+              </span>
+              <button className="press h-10 rounded-full bg-danger px-4 font-semibold text-white disabled:opacity-60 max-sm:min-h-11" disabled={busy}
+                onClick={async () => { await call("PATCH", "", { status: "archived" }); setConfirmArchive(false); }}>
+                {busy ? "Archiving…" : "Archive"}
+              </button>
+              <button className={`${quiet} max-sm:min-h-11`} disabled={busy} onClick={() => setConfirmArchive(false)}>Cancel</button>
+            </div>
+          )}
 
           {error && <p role="alert" className="rounded-row bg-danger/10 px-4 py-3 text-footnote text-danger-ink">{error}</p>}
 
@@ -115,16 +147,32 @@ export default function SectionPage() {
             {s.teacher_list.length === 0 && <p className="text-body text-ink-2">No teacher yet. Students can&apos;t get notices or work in this subject until there is one.</p>}
             <ul>
               {s.teacher_list.map((t) => (
-                <li key={t.id} className="flex items-center gap-3 rounded-row p-2">
+                <li key={t.id} className="flex flex-wrap items-center gap-3 rounded-row p-2">
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-caption font-semibold text-accent-ink">{t.initials}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body font-semibold">{t.name}</span>
                     <span className="block truncate text-footnote text-ink-2">{t.email} · {t.role === "lead" ? "Lead" : "Assistant"}</span>
                   </span>
-                  <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-danger-ink hover:bg-danger/10 inline-flex items-center justify-center max-sm:min-h-11"
-                    onClick={() => call("DELETE", `/teachers/${t.id}`)}>
-                    Remove
-                  </button>
+                  {removing === t.id ? (
+                    <span className="flex flex-wrap items-center justify-end gap-2">
+                      <span className="text-footnote text-ink-2">Remove {t.name}?</span>
+                      <button className="press rounded-full bg-danger px-3 py-1.5 text-footnote font-semibold text-white disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11"
+                        disabled={busy}
+                        onClick={async () => { if (await call("DELETE", `/teachers/${t.id}`)) setRemoving(null); }}>
+                        {busy ? "Removing…" : "Remove"}
+                      </button>
+                      <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
+                        disabled={busy} onClick={() => setRemoving(null)}>
+                        Keep
+                      </button>
+                    </span>
+                  ) : (
+                    <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-danger-ink hover:bg-danger/10 inline-flex items-center justify-center max-sm:min-h-11"
+                      aria-label={`Remove ${t.name}`}
+                      onClick={() => setRemoving(t.id)}>
+                      Remove
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

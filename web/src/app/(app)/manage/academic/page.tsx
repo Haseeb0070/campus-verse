@@ -7,7 +7,7 @@ import { ChipGroup } from "@/components/chip-group";
 import { DatePicker } from "@/components/date-picker";
 import { Select } from "@/components/select";
 import { Switch } from "@/components/switch";
-import { apiFetch, errorDetail } from "@/lib/api";
+import { ApiError, apiFetch, errorDetail } from "@/lib/api";
 import { courseBg } from "@/lib/format";
 import { useMe } from "@/lib/queries";
 import { structureKey, useCohorts, useSections, useStructure } from "@/lib/structure";
@@ -16,6 +16,7 @@ import type { CourseColor } from "@/lib/types";
 import { PageTitle } from "@/components/page-title";
 import { CohortForm } from "@/components/manage/structure-forms";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 const field =
   "h-11 w-full rounded-control border border-transparent bg-[var(--cv-bg)] px-3 text-body outline-none focus:border-accent";
@@ -82,6 +83,9 @@ function CohortsCard({ s, termId }: { s: Structure; termId: number }) {
         </span>
       </div>
       {adding && <CohortForm s={s} onDone={() => setAdding(false)} />}
+      {cohorts.isError && (
+        <ErrorState compact error={cohorts.error} onRetry={() => cohorts.refetch()} what="the sections" />
+      )}
       {cohorts.isSuccess && rows.length === 0 && (
         <p className="text-body text-ink-2">{showArchived ? "No archived sections." : "No sections yet. Add one for each group of students."}</p>
       )}
@@ -156,6 +160,9 @@ function SubjectsCard({ s, termId }: { s: Structure; termId: number }) {
             <button type="submit" className={primary} disabled={busy || !courseId || !cohortId}>Add subject</button>
           </div>
         </FormBox>
+      )}
+      {subjects.isError && (
+        <ErrorState compact error={subjects.error} onRetry={() => subjects.refetch()} what="the subjects" />
       )}
       {subjects.isSuccess && rows.length === 0 && (
         <p className="text-body text-ink-2">No subjects in this term yet.</p>
@@ -239,7 +246,8 @@ function CourseForm({ s, course, onDone }: { s: Structure; course?: CourseRow; o
 
 function CoursesCard({ s }: { s: Structure }) {
   const [editing, setEditing] = useState<number | "new" | null>(null);
-  const { save, error } = useSave();
+  const [archiving, setArchiving] = useState<number | null>(null);
+  const { save, error, busy } = useSave();
   return (
     <section aria-labelledby="courses-h" className="glass flex flex-col gap-3 rounded-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -267,13 +275,34 @@ function CoursesCard({ s }: { s: Structure }) {
                 <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-accent-ink hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11" onClick={() => setEditing(c.id)}>
                   Edit
                 </button>
-                <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
-                  onClick={() => save("PUT", `/courses/${c.id}`, {
-                    department_id: c.department_id, code: c.code, title: c.title, color: c.color,
-                    credit_hours: c.credit_hours, is_active: !c.is_active,
-                  })}>
-                  {c.is_active ? "Archive" : "Restore"}
-                </button>
+                {archiving === c.id ? (
+                  <span className="flex flex-wrap items-center justify-end gap-2">
+                    <span className="text-footnote text-ink-2">Archive {c.code}? You can restore it later.</span>
+                    <button className="press rounded-full bg-danger px-3 py-1.5 text-footnote font-semibold text-white disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11"
+                      disabled={busy}
+                      onClick={() => save("PUT", `/courses/${c.id}`, {
+                        department_id: c.department_id, code: c.code, title: c.title, color: c.color,
+                        credit_hours: c.credit_hours, is_active: false,
+                      }, () => setArchiving(null))}>
+                      {busy ? "Archiving…" : "Archive"}
+                    </button>
+                    <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill inline-flex items-center justify-center max-sm:min-h-11"
+                      disabled={busy} onClick={() => setArchiving(null)}>
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-ink-2 hover:bg-fill disabled:opacity-60 inline-flex items-center justify-center max-sm:min-h-11"
+                    disabled={busy}
+                    onClick={() => c.is_active
+                      ? setArchiving(c.id)
+                      : save("PUT", `/courses/${c.id}`, {
+                        department_id: c.department_id, code: c.code, title: c.title, color: c.color,
+                        credit_hours: c.credit_hours, is_active: true,
+                      })}>
+                    {c.is_active ? "Archive" : "Restore"}
+                  </button>
+                )}
               </div>
             )}
           </li>
@@ -623,7 +652,13 @@ export default function AcademicPage() {
         )}
       </header>
       {structure.isPending && <Loading kind="cards" rows={4} />}
-      {structure.isError && <p role="alert" className="glass rounded-card p-6 text-body">You can&apos;t manage courses.</p>}
+      {structure.isError && (
+        structure.error instanceof ApiError && structure.error.status === 403 ? (
+          <p role="alert" className="glass rounded-card p-6 text-body">You can&apos;t manage courses.</p>
+        ) : (
+          <ErrorState error={structure.error} onRetry={() => structure.refetch()} what="sections and subjects" />
+        )
+      )}
       {s && (
         <>
           {chosen && <CohortsCard s={s} termId={Number(chosen)} />}

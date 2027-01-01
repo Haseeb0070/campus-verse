@@ -139,6 +139,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const badgeLabel = (href: string) =>
     href === "/moderation" ? "open reports" : href === "/requests" ? "waiting for you" : "unread";
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  /** Closes the More menu and hands focus back to its button (Escape, the backdrop). */
+  const closeMore = () => {
+    setMoreOpen(false);
+    moreButtonRef.current?.focus();
+  };
   const [mini, toggleMini] = useMiniNav();
   // The page a nav link was just clicked for. Highlights move there at once instead of after the
   // next page arrives (a server round trip, plus a compile on first visit in development). Once
@@ -208,7 +215,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!moreOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
+    // Opening moves focus into the menu, to its first link.
+    moreMenuRef.current?.querySelector<HTMLElement>("a[href], button:not([disabled])")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMoreOpen(false);
+        moreButtonRef.current?.focus();
+        return;
+      }
+      // Keep Tab inside the menu while it's open (it's modal on phones).
+      if (e.key !== "Tab" || !moreMenuRef.current) return;
+      const items = Array.from(
+        moreMenuRef.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled])"),
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = moreMenuRef.current.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [moreOpen]);
@@ -486,11 +517,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <>
           <button
             aria-label="Close menu"
-            onClick={() => setMoreOpen(false)}
+            tabIndex={-1}
+            onClick={closeMore}
             className="fixed inset-0 z-10 cursor-default md:hidden"
           />
           <div
             id="more-menu"
+            ref={moreMenuRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="More"
             className="glass-thick arrive fixed right-3 bottom-20 z-20 flex w-56 origin-bottom-right flex-col rounded-card p-1.5 md:hidden"
           >
             {secondaryNav.map(({ href, label, Icon }) => (
@@ -577,7 +613,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         ))}
         <button
+          ref={moreButtonRef}
           data-tour="nav:more"
+          aria-haspopup="dialog"
           onClick={() => setMoreOpen((o) => !o)}
           aria-expanded={moreOpen}
           aria-controls="more-menu"

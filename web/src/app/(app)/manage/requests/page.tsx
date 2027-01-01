@@ -9,6 +9,7 @@ import type { ManagedCorrection } from "@/lib/profile";
 import { PageTitle } from "@/components/page-title";
 import { Loading } from "@/components/skeleton";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 
 function RequestRow({ c }: { c: ManagedCorrection }) {
   const queryClient = useQueryClient();
@@ -80,6 +81,7 @@ export default function RequestsPage() {
         <PageTitle className="mt-1 text-large-title font-bold" text="Record fixes" />
       </header>
       {queue.isPending && <Loading rows={2} />}
+      {queue.isError && <ErrorState error={queue.error} onRetry={() => queue.refetch()} what="the open requests" />}
       {queue.isSuccess && items.length === 0 && (
         <EmptyState title="No open requests">
           When someone reports a wrong name, email or enrollment from their profile, it shows up

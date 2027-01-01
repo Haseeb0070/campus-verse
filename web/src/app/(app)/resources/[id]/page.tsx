@@ -13,6 +13,8 @@ import { fileUrl, kindLabels, useResource, useShareOptions } from "@/lib/resourc
 import type { Resource, ResourceKind } from "@/lib/resources";
 import { Select } from "@/components/select";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
+import { LeaveGuard } from "@/components/leave-guard";
 
 const field =
   "h-11 w-full rounded-control border border-transparent bg-[var(--cv-bg)] px-3 text-body outline-none focus:border-accent";
@@ -37,6 +39,8 @@ function ReplaceFile({ r, onDone }: { r: Resource; onDone: () => void }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && (file !== null || note.trim() !== "");
 
   async function upload() {
     const max = rules?.max_mb ?? 20;
@@ -49,6 +53,7 @@ function ReplaceFile({ r, onDone }: { r: Resource; onDone: () => void }) {
     setError(null);
     try {
       save(await apiFetch<Resource>(`/api/resources/${r.id}/versions`, { method: "POST", body: form }));
+      setSaved(true);
       onDone();
     } catch (err) {
       setError(errorDetail(err, "Couldn't upload it. Try again."));
@@ -66,6 +71,7 @@ function ReplaceFile({ r, onDone }: { r: Resource; onDone: () => void }) {
       }}
       className="flex flex-col gap-4 rounded-row bg-fill p-4"
     >
+      <LeaveGuard when={dirty} what="the new version" />
       <p className="text-body">
         Students get the new file. Version {r.version} stays in the history below, so nothing is lost.
       </p>
@@ -96,6 +102,10 @@ function EditDetails({ r, onDone }: { r: Resource; onDone: () => void }) {
   const [url, setUrl] = useState(r.url);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const dirty =
+    !saved &&
+    (title !== r.title || description !== r.description || kind !== r.kind || url !== r.url);
 
   async function submit() {
     if (!title.trim()) return setError("Give the resource a title.");
@@ -108,6 +118,7 @@ function EditDetails({ r, onDone }: { r: Resource; onDone: () => void }) {
           body: JSON.stringify({ title, description, kind, url: r.url ? url : null }),
         }),
       );
+      setSaved(true);
       onDone();
     } catch (err) {
       setError(errorDetail(err, "Couldn't save. Try again."));
@@ -125,6 +136,7 @@ function EditDetails({ r, onDone }: { r: Resource; onDone: () => void }) {
       }}
       className="flex flex-col gap-4 rounded-row bg-fill p-4"
     >
+      <LeaveGuard when={dirty} what="your changes" />
       <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
         <label className={label}>
           Title
@@ -192,6 +204,9 @@ export default function ResourcePage() {
           <p className="text-headline font-semibold">This resource isn&apos;t available</p>
           <p className="mt-1 text-body text-ink-2">It may be shared with a subject you&apos;re not in.</p>
         </div>
+      )}
+      {resource.isError && !notFound && (
+        <ErrorState error={resource.error} onRetry={() => resource.refetch()} what="this resource" />
       )}
 
       {r && (

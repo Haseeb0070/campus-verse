@@ -7,6 +7,7 @@ import { courseBg } from "@/lib/format";
 import { PageTitle } from "@/components/page-title";
 import CountUp from "@/components/reactbits/CountUp";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 const fmt = (n: string | number) => String(Number(n)); // "17.00" -> "17"
 
@@ -35,6 +36,7 @@ export default function ProgressPage() {
       </p>
 
       {progress.isPending && <Loading kind="cards" rows={4} />}
+      {progress.isError && <ErrorState error={progress.error} onRetry={() => progress.refetch()} what="your progress" />}
       {progress.isSuccess && courses.length === 0 && (
         <p className="glass rounded-card p-6 text-body text-ink-2">You aren&apos;t enrolled in any subjects yet.</p>
       )}

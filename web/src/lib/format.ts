@@ -38,7 +38,12 @@ export function relativeTime(iso: string, now = Date.now()) {
   if (Math.abs(minutes) < 60) return rtf.format(minutes, "minute");
   const hours = Math.round(minutes / 60);
   if (Math.abs(hours) < 24) return rtf.format(hours, "hour");
-  return rtf.format(Math.round(hours / 24), "day");
+  const days = Math.round(hours / 24);
+  if (Math.abs(days) < 7) return rtf.format(days, "day");
+  // Further away, a date reads better than "43 days ago": "19 Nov", or "19 Nov 2025" in another year.
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 /** When a class starts, in words: "Starts in 20 minutes", "Today at 13:00", "Tomorrow at 10:30",

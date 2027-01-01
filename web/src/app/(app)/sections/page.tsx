@@ -6,6 +6,7 @@ import { courseBg } from "@/lib/format";
 import { useTeaching } from "@/lib/queries";
 import { PageTitle } from "@/components/page-title";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 export default function SectionsPage() {
   const sections = useTeaching();
@@ -21,6 +22,7 @@ export default function SectionsPage() {
       </header>
 
       {sections.isPending && <Loading kind="cards" rows={4} />}
+      {sections.isError && <ErrorState error={sections.error} onRetry={() => sections.refetch()} what="your subjects" />}
       {sections.data?.length === 0 && (
         <div className="glass rounded-card p-6">
           <p className="text-headline font-semibold">You&apos;re not teaching any subjects</p>

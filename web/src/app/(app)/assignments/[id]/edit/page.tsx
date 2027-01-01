@@ -14,7 +14,7 @@ export default function EditAssignmentPage() {
     return (
       <div className="glass mx-auto max-w-xl rounded-card p-6">
         <p className="text-headline font-semibold">You can&apos;t edit this assignment</p>
-        <p className="mt-1 text-body text-ink-2">Only the section&apos;s teachers can change it.</p>
+        <p className="mt-1 text-body text-ink-2">Only the subject&apos;s teachers can change it.</p>
       </div>
     );
   }

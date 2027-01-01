@@ -13,6 +13,7 @@ import { courseBg } from "@/lib/format";
 import { cohortsKey, structureKey, useCohort, useStructure } from "@/lib/structure";
 import type { CohortDetail } from "@/lib/structure";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 const field =
   "h-11 w-full rounded-control border border-transparent bg-[var(--cv-bg)] px-3 text-body outline-none focus:border-accent";
@@ -52,6 +53,9 @@ function CohortPage() {
   /** A student the server said is in another section: asked before moving them. */
   const [moving, setMoving] = useState<{ id: number; name: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  /** The student whose Remove is waiting for a yes. */
+  const [removing, setRemoving] = useState<number | null>(null);
 
   /** Calls the section's API and shows what came back. Returns false when it failed. */
   async function call(method: string, path: string, body?: unknown, onConflict?: (message: string) => void) {
@@ -111,6 +115,9 @@ function CohortPage() {
       </Link>
       {notFound && <p className="glass rounded-card p-6 text-body">This section isn&apos;t one you manage.</p>}
       {cohort.isPending && <Loading kind="text" rows={4} />}
+      {cohort.isError && !notFound && (
+        <ErrorState error={cohort.error} onRetry={() => cohort.refetch()} what="this section" />
+      )}
       {c && (
         <>
           <header className="flex flex-wrap items-center gap-4">
@@ -131,16 +138,42 @@ function CohortPage() {
             )}
             {c.can_manage && (
               <span className="flex gap-2">
-                <button className={quiet} onClick={() => setEditing((e) => !e)} aria-expanded={editing}>Edit</button>
-                <button className={quiet} onClick={() => call("PUT", "", {
-                  program_id: c.program_id, code: c.code, name: c.name, shift: c.shift, start_year: c.start_year,
-                  end_year: c.end_year, status: c.status === "active" ? "archived" : "active",
-                })}>
-                  {c.status === "active" ? "Archive" : "Restore"}
-                </button>
+                <button className={`${quiet} max-sm:min-h-11`} onClick={() => setEditing((e) => !e)} aria-expanded={editing}>Edit</button>
+                {c.status === "active" ? (
+                  <button className={`${quiet} max-sm:min-h-11`} disabled={busy || confirmArchive} aria-expanded={confirmArchive}
+                    onClick={() => setConfirmArchive(true)}>
+                    Archive
+                  </button>
+                ) : (
+                  <button className={`${quiet} max-sm:min-h-11`} disabled={busy} onClick={() => call("PUT", "", {
+                    program_id: c.program_id, code: c.code, name: c.name, shift: c.shift, start_year: c.start_year,
+                    end_year: c.end_year, status: "active",
+                  })}>
+                    {busy ? "Restoring…" : "Restore"}
+                  </button>
+                )}
               </span>
             )}
           </header>
+
+          {confirmArchive && c.status === "active" && (
+            <div className="flex flex-wrap items-center gap-3 rounded-row bg-danger/8 px-4 py-3 text-footnote">
+              <span className="min-w-0 flex-1">
+                Archive {c.label}? It leaves the lists and no one can be added to it. You can restore it later.
+              </span>
+              <button className="press h-10 rounded-full bg-danger px-4 font-semibold text-white disabled:opacity-60 max-sm:min-h-11" disabled={busy}
+                onClick={async () => {
+                  await call("PUT", "", {
+                    program_id: c.program_id, code: c.code, name: c.name, shift: c.shift, start_year: c.start_year,
+                    end_year: c.end_year, status: "archived",
+                  });
+                  setConfirmArchive(false);
+                }}>
+                {busy ? "Archiving…" : "Archive"}
+              </button>
+              <button className={`${quiet} max-sm:min-h-11`} disabled={busy} onClick={() => setConfirmArchive(false)}>Cancel</button>
+            </div>
+          )}
 
           {editing && structure && <CohortForm s={structure} cohort={c} onDone={() => setEditing(false)} />}
           {error && <p role="alert" className="rounded-row bg-danger/10 px-4 py-3 text-footnote text-danger-ink">{error}</p>}
@@ -256,11 +289,28 @@ function CohortPage() {
                     <ChipGroup<Role> label={`Role of ${m.name}`} value={m.role ?? ""} options={ROLES}
                       onChange={(role) => setRole(m.id, m.name, role)} />
                   )}
-                  {c.can_manage && (
+                  {c.can_manage && removing !== m.id && (
                     <button className="rounded-full px-3 py-1.5 text-footnote font-semibold text-danger-ink hover:bg-danger/10 inline-flex items-center justify-center max-sm:min-h-11"
-                      onClick={() => call("DELETE", `/students/${m.id}`)}>
+                      aria-label={`Remove ${m.name}`}
+                      onClick={() => setRemoving(m.id)}>
                       Remove
                     </button>
+                  )}
+                  {c.can_manage && removing === m.id && (
+                    <div role="alertdialog" aria-label={`Remove ${m.name}?`}
+                      className="flex w-full basis-full flex-wrap items-center gap-3 rounded-row bg-danger/8 p-3">
+                      <p className="min-w-0 flex-1 text-footnote">
+                        Remove {m.name} from {c.code}? They&apos;re dropped from this section&apos;s current subjects{m.role ? ` and stop being ${m.role.toUpperCase()}` : ""}. Their past work stays.
+                      </p>
+                      <span className="flex gap-2">
+                        <button className="press h-9 rounded-full px-3.5 text-footnote font-semibold hover:bg-fill-strong max-sm:h-11" disabled={busy}
+                          onClick={() => setRemoving(null)}>Keep</button>
+                        <button className="press h-9 rounded-full bg-danger px-3.5 text-footnote font-semibold text-white disabled:opacity-60 max-sm:h-11" disabled={busy}
+                          onClick={async () => { if (await call("DELETE", `/students/${m.id}`)) setRemoving(null); }}>
+                          {busy ? "Removing…" : "Remove"}
+                        </button>
+                      </span>
+                    </div>
                   )}
                   {pending?.studentId === m.id && (
                     <div role="alertdialog" aria-labelledby="replace-h" ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}

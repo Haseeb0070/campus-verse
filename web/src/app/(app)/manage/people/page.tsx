@@ -179,7 +179,11 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
   const me = useMe().data;
   const oneNumber = me?.institution?.roll_numbers === "one";
   const departments = useDepartments();
-  const [mode, setMode] = useState<"idle" | "role" | "deactivate" | "edit" | "reset">("idle");
+  const [mode, setMode] = useState<
+    "idle" | "role" | "deactivate" | "edit" | "reset" | "confirm-reset" | "confirm-two-step" | "remove-role"
+  >("idle");
+  const [removing, setRemoving] = useState<ManagedPerson["roles"][number] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [resetLink, setResetLink] = useState<string | null>(null);
   const [role, setRole] = useState("department_coordinator");
   const [dept, setDept] = useState("");
@@ -187,15 +191,43 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   async function run(path: string, init: RequestInit = { method: "POST" }, done?: string) {
+    if (busy) return;
+    setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await apiFetch(path, init);
       await queryClient.invalidateQueries({ queryKey: ["manage"] });
       setMode("idle");
+      setRemoving(null);
       if (done) setNotice(done);
     } catch (err) {
       setError(errorDetail(err, "That didn't work. Try again."));
+    } finally {
+      setBusy(false);
     }
+  }
+
+  async function resetPassword() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{ link: string }>(`/api/manage/people/${p.id}/password-reset`, { method: "POST" });
+      setResetLink(res.link);
+      setMode("reset");
+    } catch (err) {
+      setError(errorDetail(err, "Couldn't make a reset link. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Opens one of the inline confirm rows (or closes it if it's already open). */
+  function toggle(next: typeof mode) {
+    setError(null);
+    setMode(mode === next ? "idle" : next);
   }
 
   const status = !p.is_active
@@ -221,7 +253,8 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
                 {roleLabel[r.role] ?? r.role}
                 {r.department && ` · ${r.department}`}
                 <button
-                  onClick={() => run(`/api/manage/roles/${r.id}`, { method: "DELETE" })}
+                  onClick={() => { setRemoving(r); setError(null); setMode("remove-role"); }}
+                  disabled={busy}
                   aria-label={`Remove ${roleLabel[r.role] ?? r.role} role from ${p.name}`}
                   className="relative grid size-4 place-items-center rounded-full after:absolute after:-inset-[14px] after:content-[''] hover:bg-accent/20"
                 >
@@ -238,7 +271,8 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
         <span className="flex flex-wrap gap-2 text-footnote font-semibold">
           {p.invited && p.is_active && (
             <button onClick={() => run(`/api/manage/people/${p.id}/resend-invite`, undefined, "Invite sent again.")}
-              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
+              disabled={busy}
+              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11">
               Resend invite
             </button>
           )}
@@ -252,25 +286,20 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
           </button>
           {!p.invited && p.is_active && (
             <button
-              onClick={async () => {
-                setError(null);
-                try {
-                  const res = await apiFetch<{ link: string }>(`/api/manage/people/${p.id}/password-reset`, { method: "POST" });
-                  setResetLink(res.link);
-                  setMode("reset");
-                } catch (err) {
-                  setError(errorDetail(err, "Couldn't make a reset link. Try again."));
-                }
-              }}
-              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11"
+              onClick={() => toggle("confirm-reset")}
+              aria-expanded={mode === "confirm-reset"}
+              disabled={busy}
+              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11"
             >
               Reset password
             </button>
           )}
           {p.two_step && (
             <button
-              onClick={() => run(`/api/manage/people/${p.id}/reset-two-step`, undefined, "Two-step sign-in is off. They can set it up again from Profile.")}
-              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11"
+              onClick={() => toggle("confirm-two-step")}
+              aria-expanded={mode === "confirm-two-step"}
+              disabled={busy}
+              className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11"
             >
               Reset two-step
             </button>
@@ -281,8 +310,9 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
                 Deactivate
               </button>
             ) : (
-              <button onClick={() => run(`/api/manage/people/${p.id}/reactivate`)} className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center max-sm:min-h-11">
-                Reactivate
+              <button onClick={() => run(`/api/manage/people/${p.id}/reactivate`, undefined, `${p.name} can sign in again.`)} disabled={busy}
+                className="press rounded-full bg-fill-strong px-3 py-1.5 inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11">
+                {busy ? "Reactivating…" : "Reactivate"}
               </button>
             ))}
         </span>
@@ -305,7 +335,10 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
             >
               Copy
             </button>
-            <button onClick={() => setMode("idle")} className="font-semibold">Done</button>
+            <button onClick={() => setMode("idle")}
+              className="press rounded-full px-3 py-1.5 font-semibold hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+              Done
+            </button>
           </span>
         </div>
       )}
@@ -315,11 +348,65 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
           <span className="flex-1">
             {p.name} will be signed out and can&apos;t sign in until reactivated. Their work and messages stay.
           </span>
-          <button onClick={() => run(`/api/manage/people/${p.id}/deactivate`)}
-            className="press rounded-full bg-danger px-3 py-1.5 font-semibold text-on-accent inline-flex items-center justify-center max-sm:min-h-11">
-            Deactivate
+          <button onClick={() => run(`/api/manage/people/${p.id}/deactivate`)} disabled={busy}
+            className="press rounded-full bg-danger px-3 py-1.5 font-semibold text-on-accent inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11">
+            {busy ? "Deactivating…" : "Deactivate"}
           </button>
-          <button onClick={() => setMode("idle")} className="font-semibold">Cancel</button>
+          <button onClick={() => setMode("idle")} disabled={busy}
+            className="press rounded-full px-3 py-1.5 font-semibold hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {mode === "confirm-reset" && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-row bg-fill p-3 text-footnote">
+          <span className="flex-1">
+            Email {p.name} a password reset link at {p.email}? You&apos;ll also get the link to pass on yourself.
+          </span>
+          <button onClick={resetPassword} disabled={busy}
+            className="press rounded-full bg-accent px-3 py-1.5 font-semibold text-on-accent inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11">
+            {busy ? "Sending…" : "Send reset link"}
+          </button>
+          <button onClick={() => setMode("idle")} disabled={busy}
+            className="press rounded-full px-3 py-1.5 font-semibold hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {mode === "confirm-two-step" && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-row bg-danger/8 p-3 text-footnote">
+          <span className="flex-1">
+            Turn off two-step sign-in for {p.name}? They&apos;ll sign in with just their password until they set it up again.
+          </span>
+          <button
+            onClick={() => run(`/api/manage/people/${p.id}/reset-two-step`, undefined, "Two-step sign-in is off. They can set it up again from Profile.")}
+            disabled={busy}
+            className="press rounded-full bg-danger px-3 py-1.5 font-semibold text-on-accent inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11">
+            {busy ? "Resetting…" : "Reset two-step"}
+          </button>
+          <button onClick={() => setMode("idle")} disabled={busy}
+            className="press rounded-full px-3 py-1.5 font-semibold hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {mode === "remove-role" && removing && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-row bg-danger/8 p-3 text-footnote">
+          <span className="flex-1">
+            Remove the {roleLabel[removing.role] ?? removing.role} role
+            {removing.department ? ` (${removing.department})` : ""} from {p.name}?
+          </span>
+          <button onClick={() => run(`/api/manage/roles/${removing.id}`, { method: "DELETE" }, "Role removed.")} disabled={busy}
+            className="press rounded-full bg-danger px-3 py-1.5 font-semibold text-on-accent inline-flex items-center justify-center disabled:opacity-60 max-sm:min-h-11">
+            {busy ? "Removing…" : "Remove role"}
+          </button>
+          <button onClick={() => { setMode("idle"); setRemoving(null); }} disabled={busy}
+            className="press rounded-full px-3 py-1.5 font-semibold hover:bg-fill-strong inline-flex items-center justify-center max-sm:min-h-11">
+            Cancel
+          </button>
         </div>
       )}
 
@@ -330,7 +417,7 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
             run(`/api/manage/people/${p.id}/roles`, {
               method: "POST",
               body: JSON.stringify({ role, department_id: dept ? Number(dept) : null }),
-            });
+            }, "Role granted.");
           }}
           className="mt-3 flex flex-col gap-3 rounded-row border border-divider p-3"
         >
@@ -352,9 +439,9 @@ function PersonRow({ person: p }: { person: ManagedPerson }) {
               </label>
             )}
             <span className="flex gap-2">
-              <button type="submit" disabled={role === "department_coordinator" && !dept}
+              <button type="submit" disabled={busy || (role === "department_coordinator" && !dept)}
                 className="press h-11 rounded-full bg-accent px-5 text-footnote font-semibold text-on-accent disabled:opacity-50">
-                Grant role
+                {busy ? "Granting…" : "Grant role"}
               </button>
               <button type="button" onClick={() => setMode("idle")}
                 className="press h-11 rounded-full px-4 text-footnote font-semibold text-ink-2 hover:bg-fill">

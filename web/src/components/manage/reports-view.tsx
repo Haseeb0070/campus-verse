@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api";
 import { formatDay, relativeTime } from "@/lib/format";
 import { PageTitle } from "@/components/page-title";
 import { Loading } from "@/components/skeleton";
+import { ErrorState } from "@/components/error-state";
 
 interface Reports {
   days: number;
@@ -72,6 +73,7 @@ export function ReportsView({ department = false }: { department?: boolean }) {
         options={PERIODS.map((d) => ({ value: String(d), label: `Last ${d} days` }))} />
 
       {report.isPending && <Loading kind="cards" rows={4} />}
+      {report.isError && <ErrorState compact={Boolean(r)} error={report.error} onRetry={() => report.refetch()} what="the report" />}
       {r && (
         <div className={`flex flex-col gap-5 transition-opacity ${report.isFetching ? "opacity-60" : ""}`}>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -3,9 +3,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DateTimeField, todayIso } from "@/components/date-picker";
 import { ChevronLeftIcon, PaperclipIcon } from "@/components/icons";
+import { LeaveGuard } from "@/components/leave-guard";
 import { PageTitle } from "@/components/page-title";
 import { Switch } from "@/components/switch";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -59,6 +60,12 @@ export function NoticeForm({ existing }: { existing?: MyNotice }) {
   const [kept, setKept] = useState(existing?.attachments ?? []);
   const [files, setFiles] = useState<File[]>([]);
   const reach = useReach(targets);
+  // Asks before leaving with unsaved changes; quiet again once a save has gone through.
+  const snapshot = () =>
+    JSON.stringify([title, body, important, targets, when, publishAt, expires, expiresAt, kept.length, files.length]);
+  const [start] = useState(snapshot);
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && snapshot() !== start;
 
   const groups = (audiences.data ?? []).reduce<Record<string, Audience[]>>((acc, a) => {
     (acc[a.group] ??= []).push(a);
@@ -70,14 +77,21 @@ export function NoticeForm({ existing }: { existing?: MyNotice }) {
     setErrors((e) => ({ ...e, targets: undefined }));
   }
 
+  // If a save fails part-way (say a file upload), the draft already made and the files already sent
+  // are remembered, so pressing Save again finishes that notice instead of making a second one.
+  const createdId = useRef<number | null>(null);
+  const uploaded = useRef(new Set<File>());
+
   async function uploadFiles(id: number) {
     for (const f of existing?.attachments.filter((f) => !kept.some((k) => k.id === f.id)) ?? []) {
       await apiFetch(`/api/notices/${id}/attachments/${f.id}`, { method: "DELETE" });
     }
     for (const file of files) {
+      if (uploaded.current.has(file)) continue;
       const form = new FormData();
       form.append("file", file);
       await apiFetch(`/api/notices/${id}/attachments`, { method: "POST", body: form });
+      uploaded.current.add(file);
     }
   }
 
@@ -101,6 +115,7 @@ export function NoticeForm({ existing }: { existing?: MyNotice }) {
     if (Object.keys(next).length) return;
 
     setPending(publish ? "publish" : "draft");
+    setSaved(true);
     const expiry = expires ? new Date(expiresAt).toISOString() : null;
     try {
       if (existing) {
@@ -123,13 +138,11 @@ export function NoticeForm({ existing }: { existing?: MyNotice }) {
         }
       } else {
         // Files go on before it's published, so nobody sees it without them.
-        const draft = await apiFetch<MyNotice>("/api/notices", {
-          method: "POST",
-          body: JSON.stringify({
-            title, body, priority: important ? "important" : "normal", targets, publish: false,
-            expires_at: expiry,
-          }),
-        });
+        const fields = { title, body, priority: important ? "important" : "normal", targets, expires_at: expiry };
+        const draft = createdId.current
+          ? await apiFetch<MyNotice>(`/api/notices/${createdId.current}`, { method: "PATCH", body: JSON.stringify(fields) })
+          : await apiFetch<MyNotice>("/api/notices", { method: "POST", body: JSON.stringify({ ...fields, publish: false }) });
+        createdId.current = draft.id;
         await uploadFiles(draft.id);
         if (publish) {
           if (when === "later") {
@@ -146,6 +159,7 @@ export function NoticeForm({ existing }: { existing?: MyNotice }) {
     } catch (err) {
       setFormError(detail(err, "Couldn't save the notice. Check your connection and try again."));
       setPending(null);
+      setSaved(false);
     }
   }
 
@@ -165,6 +179,7 @@ export function NoticeForm({ existing }: { existing?: MyNotice }) {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
+      <LeaveGuard when={dirty} what={existing ? "your changes to this notice" : "this notice"} />
       <header>
         <Link href="/notices" className="inline-flex items-center gap-1 text-footnote font-semibold text-accent-ink">
           <ChevronLeftIcon className="size-4" /> Notices

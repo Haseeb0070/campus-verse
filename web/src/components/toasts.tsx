@@ -22,7 +22,7 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
           <button
             onClick={() => onDismiss(t.id)}
             aria-label="Dismiss"
-            className="press grid size-7 shrink-0 place-items-center self-start rounded-full text-ink-3 hover:bg-fill-strong"
+            className="press relative grid size-7 shrink-0 place-items-center self-start rounded-full text-ink-3 hover:bg-fill-strong max-sm:after:absolute max-sm:after:-inset-2 max-sm:after:content-['']"
           >
             <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />

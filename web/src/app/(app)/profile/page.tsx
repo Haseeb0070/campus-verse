@@ -8,6 +8,8 @@ import { Switch } from "@/components/switch";
 import { siteThemeKey } from "@/components/theme-provider";
 import { useTour } from "@/components/tour/tour";
 import { TwoStepCard } from "@/components/two-step-card";
+import { ErrorState } from "@/components/error-state";
+import { Loading } from "@/components/skeleton";
 import { apiFetch, errorDetail } from "@/lib/api";
 import { courseBg, relativeTime } from "@/lib/format";
 import { useNotificationPreferences } from "@/lib/notifications";
@@ -454,8 +456,19 @@ function CorrectionsCard() {
 }
 
 export default function ProfilePage() {
-  const me = useMe().data;
-  if (!me) return null;
+  const meQuery = useMe();
+  const me = meQuery.data;
+  if (!me) {
+    return (
+      <div className="mx-auto flex max-w-3xl flex-col gap-5">
+        {meQuery.isError ? (
+          <ErrorState error={meQuery.error} onRetry={() => meQuery.refetch()} what="your profile" />
+        ) : (
+          <Loading kind="text" rows={5} />
+        )}
+      </div>
+    );
+  }
   const initials = `${(me.preferred_name || me.first_name)[0] ?? ""}${me.last_name[0] ?? ""}` || me.email[0];
 
   return (

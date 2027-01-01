@@ -9,6 +9,7 @@ import { relativeTime } from "@/lib/format";
 import { PageTitle } from "@/components/page-title";
 import { Loading } from "@/components/skeleton";
 import { EmptyState } from "@/components/empty-state";
+import { ErrorState } from "@/components/error-state";
 
 export default function ModerationPage() {
   const summary = useModerationSummary().data;
@@ -18,7 +19,7 @@ export default function ModerationPage() {
     return (
       <div className="glass mx-auto max-w-xl rounded-card p-6">
         <p className="text-headline font-semibold">This area is for moderators</p>
-        <p className="mt-1 text-body text-ink-2">Teachers moderate their sections; admins and moderators everything.</p>
+        <p className="mt-1 text-body text-ink-2">Teachers moderate their subjects; admins and moderators everything.</p>
       </div>
     );
   }
@@ -31,6 +32,7 @@ export default function ModerationPage() {
       </header>
 
       {reports.isPending && <Loading rows={4} />}
+      {reports.isError && <ErrorState error={reports.error} onRetry={() => reports.refetch()} what="the reports" />}
       {reports.data?.length === 0 && (
         <EmptyState title="No open reports">
           When someone reports a post or comment you moderate, it shows up here.
@@ -54,9 +56,12 @@ function ReportCard({ report: r }: { report: QueuedReport }) {
   const [note, setNote] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"dismiss" | "hide" | "remove" | null>(null);
 
   async function resolve(action: "dismiss" | "hide" | "remove") {
+    if (busy) return;
     setError(null);
+    setBusy(action);
     try {
       await apiFetch(`/api/feed/moderation/reports/${r.id}/resolve`, {
         method: "POST",
@@ -66,6 +71,8 @@ function ReportCard({ report: r }: { report: QueuedReport }) {
       await queryClient.invalidateQueries({ queryKey: ["feed"] });
     } catch (err) {
       setError(errorDetail(err, "That didn't work. Try again."));
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -104,23 +111,36 @@ function ReportCard({ report: r }: { report: QueuedReport }) {
           className="h-11 rounded-control border border-transparent bg-fill px-3 text-body font-normal text-ink outline-none focus:border-accent" />
       </label>
 
-      <div className="flex flex-wrap justify-end gap-2">
-        <button onClick={() => resolve("dismiss")} className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold max-sm:h-11">
-          Dismiss report
-        </button>
-        <button onClick={() => resolve("hide")} className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
-          Hide {r.target_type}
-        </button>
-        {confirmRemove ? (
-          <button onClick={() => resolve("remove")} className="press h-10 rounded-full bg-danger px-4 text-footnote font-semibold text-on-accent max-sm:h-11">
-            Remove for good
+      {confirmRemove ? (
+        <div role="group" aria-label="Confirm remove" className="flex flex-wrap items-center justify-end gap-2 rounded-row bg-danger/8 px-3 py-2">
+          <span className="mr-auto text-footnote">
+            Remove this {r.target_type} for good? The author is told, and it can&apos;t be brought back.
+          </span>
+          <button onClick={() => setConfirmRemove(false)} disabled={!!busy}
+            className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold disabled:opacity-60 max-sm:h-11">
+            Cancel
           </button>
-        ) : (
-          <button onClick={() => setConfirmRemove(true)} className="press h-10 rounded-full px-4 text-footnote font-semibold text-danger-ink hover:bg-danger/10 max-sm:h-11">
+          <button onClick={() => resolve("remove")} disabled={!!busy}
+            className="press h-10 rounded-full bg-danger px-4 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
+            {busy === "remove" ? "Removing…" : "Remove for good"}
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap justify-end gap-2">
+          <button onClick={() => resolve("dismiss")} disabled={!!busy}
+            className="press h-10 rounded-full bg-fill-strong px-4 text-footnote font-semibold disabled:opacity-60 max-sm:h-11">
+            {busy === "dismiss" ? "Dismissing…" : "Dismiss report"}
+          </button>
+          <button onClick={() => resolve("hide")} disabled={!!busy}
+            className="press h-10 rounded-full bg-accent px-4 text-footnote font-semibold text-on-accent disabled:opacity-60 max-sm:h-11">
+            {busy === "hide" ? "Hiding…" : `Hide ${r.target_type}`}
+          </button>
+          <button onClick={() => setConfirmRemove(true)} disabled={!!busy}
+            className="press h-10 rounded-full px-4 text-footnote font-semibold text-danger-ink hover:bg-danger/10 disabled:opacity-60 max-sm:h-11">
             Remove
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {error && <p role="alert" className="text-footnote text-danger-ink">{error}</p>}
     </li>
   );
